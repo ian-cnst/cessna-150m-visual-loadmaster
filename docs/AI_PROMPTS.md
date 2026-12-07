@@ -8,7 +8,7 @@ Add any later prompts, and note what the group reviewed, tested or changed.
 ````text
 Act as a Senior Frontend Engineer and Aviation Systems UI Designer. Build a complete, responsive, single-page web application titled **"Weight and Balance Calculator: Interactive Visual Loadmaster"** using clean, modular HTML5, CSS3, and Vanilla JavaScript (zero external build tools required so it runs directly in any browser and deploys cleanly).
 
-### 1. Visual Identity & Design Constraints
+### 1. Visual Identity & Anti-"Vibecoded" Design Constraints
 Design the interface to look like a real-world **Electronic Flight Bag (EFB) and aviation dispatch engineering tool** (inspired by ForeFlight, Jeppesen charts, and Boeing/Garmin avionics manuals).
 * **Strict Visual Guardrails (DO NOT USE):**
   * NO purple, indigo, or neon gradients.
@@ -104,3 +104,13 @@ Support both desktop drag-and-drop and touch/mobile precision input without rely
 - "why is the alignment like this" (AI shortened the Test 4 label and made the test button bar an even grid)
 - "the weight gets cut when the number is big fix it" (AI made number boxes grow to fit their value and restored the block label listener)
 - "yes, then also apply the cut off numbers changes" (AI switched numbers from IBM Plex Mono to IBM Plex Sans with tabular figures to remove the dotted zero)
+- "improve my 3d model view" with the 3D view file attached (AI rebuilt the 3D scene in real inches: shaped wing, tail, propeller and gear, painted fuselage, fixed station labels lagging one camera move, version-aware lighting)
+- "what is the blue line, the plane is all blue. also can you add option in 3d to not show the payload boxes" (AI explained the pin stripe and zone boxes, removed the navy pin stripe, added a Hide payload boxes button)
+- "i want to turn off the dropping of payload when they are hidden ... drop it in the zone boxes with the weight cards" (AI made weight cards the drop target and turned loading off while boxes are hidden)
+- Screen recording of tray drops failing in 3D (AI made the 3D view follow a tray drag and load the zone under the pointer)
+- "make the 3d models of cargo, fuel, crew, and pax distinct and realistic" (AI added a seated pilot and passenger, baggage items per area, and wing tanks with a fuel level)
+- "the people's foot is outside the plane ... still show the models but a bit see through" (AI moved the feet onto the floor and made hidden-box mode see-through)
+- "is the wing really sit on top of the roof with space?" (AI lowered the wing onto the cabin roof)
+- "is the cg really outside the plane?" (AI added a CG marker inside the cabin and explained the rails are only the measuring scale)
+- "bring back the ui prompt" (AI restored the Visual Identity section of Prompt 1 in this file)
+- Notes: the group reviewed screenshots for Tests 1 to 3, and the 2D and 3D views.

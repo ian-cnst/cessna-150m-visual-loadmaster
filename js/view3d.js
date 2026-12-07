@@ -85,7 +85,7 @@ const View3D = (() => {
     view3d.hidden = !is3d;
     if (hint) {
       hint.textContent = is3d
-        ? 'Drag a block onto a 3D zone (or tap a block then tap a 3D zone) to load weight, or drag one loaded 3D zone onto another to move its weight. Drag to orbit (one finger on a phone), scroll or pinch to zoom. On a touch screen, press and hold a loaded zone to move its weight.'
+        ? 'Drag a block onto a 3D zone to load weight, or drag one loaded 3D zone onto another to move its weight. Drag to orbit (one finger on a phone), scroll or pinch to zoom. On a touch screen, press and hold a loaded zone to move its weight.'
         : 'Type a weight for each block, then drag a block onto a zone, or tap a block and then tap a zone. Drag a loaded zone onto another zone to move all of its weight, or use Move payload below the manifest for a partial amount.';
     }
     if (is3d) {

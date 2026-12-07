@@ -49,7 +49,10 @@
     const t = e.target.dataset.test; if (!t) return;
     Object.assign(ac, SAMPLE);
     if (t === 'fwd') Object.assign(ac, ac.fwdEmpty);
-    loads = t === 'reset' ? load(0, 0, 0, 0, 0) : { ...ac.tests[t] };
+    // preset buttons are numbered 1-3; accept either numbered or named keys in data.js
+    const TEST_KEYS = { 1: 'nominal', 2: 'aft', 3: 'over' };
+    const preset = ac.tests[t] || ac.tests[TEST_KEYS[t]];
+    loads = t === 'reset' ? load(0, 0, 0, 0, 0) : { ...preset };
     say(t === 'reset' ? 'Payload and fuel cleared. Handbook empty weight restored.' : t === 'fwd'
       ? 'Test 4 uses a hypothetical basic empty weight of 1,150 lbs at 30.00 in. It is not Cessna 150M data. Reset restores the handbook values.'
       : `Loaded: ${e.target.textContent}`);
