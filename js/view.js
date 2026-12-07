@@ -1,0 +1,237 @@
+/* All rendering: SVG side profile, telemetry, manifest and CG chart. */
+const $ = id => document.getElementById(id);
+const fmt = (n, d = 0) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const NAVY = '#0F4C81', INK = '#111827', INK2 = '#4B5563', LINE = '#D1D5DB', OK = '#15803D', BAD = '#B91C1C';
+const GROUND = 450;
+const tag = (n, a = {}, inner = '') => `<${n} ${Object.entries(a).map(([k, v]) => `${k}="${v}"`).join(' ')}>${inner}</${n}>`;
+const text = (x, y, s, a = {}) => tag('text', Object.assign({ x, y, 'font-size': 11, fill: INK2, 'text-anchor': 'middle' }, a), s);
+const line = (x1, y1, x2, y2, a = {}) => tag('line', Object.assign({ x1, y1, x2, y2, stroke: INK2, 'stroke-width': 1 }, a));
+
+/* Simple line icons (original, 24 x 24 grid). */
+const ICONS = {
+  crew: '<circle cx="12" cy="10" r="3.5"/><path d="M6.5 10a5.5 5.5 0 0 1 11 0"/><path d="M5 21c0-3.8 3.1-6 7-6s7 2.2 7 6"/><path d="M17.5 10v2.5l-2.5 1"/>',
+  pax: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
+  cargo: '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5"/><path d="M12 12v9"/>',
+  fuel: '<path d="M12 3s6 6.2 6 10.5A6 6 0 0 1 6 13.5C6 9.2 12 3 12 3z"/>'
+};
+const ICON_OF = { crew: 'crew', pax: 'pax', fwd: 'cargo', aft: 'cargo', fuel: 'fuel' };
+const icon = (k, attrs = 'class="ico"') => `<svg ${attrs} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
+
+/* Grow a number box to fit what is typed (monospace, so characters have equal width). */
+const fit = el => { el.style.width = `calc(${Math.min(Math.max(el.value.length, 4), 14) + 1}ch + 44px)`; };
+
+const View = {
+  map(ac) {
+    const [a, b] = ac.geo.range, s = 940 / (b - a);
+    return { s, X: sta => 30 + (sta - a) * s, Y: h => GROUND - h * s };
+  },
+
+  buildScene(ac) {
+    const g = ac.geo, { s, X, Y } = this.map(ac), px = X(ac.gear), ay = Y(g.axis);
+    const grad = (id, stops) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops.map(p => `<stop offset="${p[0]}" stop-color="${p[1]}"/>`).join('')}</linearGradient>`;
+    let out = tag('defs', {}, grad('sky', [[0, '#8FC5E6'], [1, '#BFDDF0']]) + grad('skin', [[0, '#FFFFFF'], [.6, '#F3F4F6'], [1, '#C4C9D0']]) + grad('glass', [[0, '#64748B'], [1, '#1F2937']]));
+    out += tag('rect', { x: 0, y: 0, width: 1000, height: GROUND, fill: 'url(#sky)' });
+
+    // Distant airfield silhouette on horizon (hangar & ATC tower)
+    out += tag('path', {
+      d: `M825 ${GROUND} v-14 l26 -8 l26 8 v14 z M894 ${GROUND} v-26 h-4 v-7 h18 v7 h-4 v26 z`,
+      fill: '#9EC3DC',
+      opacity: 0.72
+    });
+
+    // Runway surface directly at GROUND so tires sit cleanly on the asphalt
+    out += tag('rect', { x: 0, y: GROUND, width: 1000, height: 90, fill: '#1E293B' });
+    out += tag('rect', { x: 0, y: GROUND, width: 1000, height: 25, fill: '#334155' });
+    out += tag('rect', { x: 0, y: GROUND + 25, width: 1000, height: 5, fill: '#4D8B3E' });
+    out += line(0, GROUND + 2, 1000, GROUND + 2, { stroke: '#F8FAFC', 'stroke-width': 1.2, opacity: 0.85 });
+    out += line(0, GROUND + 23.5, 1000, GROUND + 23.5, { stroke: '#F8FAFC', 'stroke-width': 1.2, opacity: 0.85 });
+
+    // Runway threshold piano keys & dashed centerline
+    for (let k = 0; k < 4; k++) {
+      const ky = GROUND + 5 + k * 4.5;
+      out += tag('rect', { x: 10, y: ky, width: 14, height: 2.2, fill: '#F8FAFC', opacity: 0.8 });
+      out += tag('rect', { x: 976, y: ky, width: 14, height: 2.2, fill: '#F8FAFC', opacity: 0.8 });
+    }
+    for (let cx = 44; cx <= 940; cx += 48) {
+      out += tag('rect', { x: cx, y: GROUND + 12, width: 22, height: 2, fill: '#F8FAFC', opacity: 0.65 });
+    }
+
+    // Elevated runway edge lights mounted above the runway surface
+    for (let lx = 60; lx <= 940; lx += 145) {
+      out += tag('rect', { x: lx - 2.5, y: GROUND - 2, width: 5, height: 2, fill: '#0F172A' });
+      out += line(lx, GROUND - 2, lx, GROUND - 5.5, { stroke: '#0F172A', 'stroke-width': 1.5 });
+      out += tag('circle', { cx: lx, cy: GROUND - 6.5, r: 2.4, fill: '#FDE047', stroke: '#0F172A', 'stroke-width': 0.8 });
+    }
+
+    out += line(0, GROUND, 1000, GROUND, { stroke: INK, 'stroke-width': 1.5 });
+    out += text(990, GROUND - 10, 'RUNWAY / HORIZON REF', { 'text-anchor': 'end', fill: INK, 'font-weight': 600 });
+    out += line(X(0), 8, X(0), 505, { stroke: NAVY, 'stroke-width': 1.5, 'stroke-dasharray': '7 4' });
+    out += text(X(0) - 6, 18, 'DATUM STA 0.0', { fill: INK, 'text-anchor': 'end', 'font-weight': 600 });
+    out += line(30, 505, 970, 505, { stroke: '#fff' });
+    for (let v = Math.ceil(g.range[0] / g.tick) * g.tick; v <= g.range[1]; v += g.tick)
+      out += line(X(v), 500, X(v), 510, { stroke: '#fff' }) + text(X(v), 523, v, { class: 'num', fill: '#fff' });
+    out += text(700, 537, 'FUSELAGE STATION (in)', { fill: '#fff' });
+
+    let air = drawAircraft(ac, X, Y, s);
+    air += line(X(-36), ay, X(200), ay, { stroke: NAVY, 'stroke-dasharray': '10 3 2 3' });
+
+    let zones = '', ticks = '';
+    ZONES.forEach(z => {
+      const [x0, y0, x1, y1] = g.zones[z.id], x = X(x0), y = Y(y1), W = X(x1) - x, H = Y(y0) - y, cx = x + W / 2, small = W < 75;
+      const isCrew = z.id === 'crew', isFuel = z.id === 'fuel';
+      const [dyLbl, dyArm, dyWt] = isCrew ? [21, 31, 42] : isFuel ? [22, 34, 47] : [26, 41, 57];
+      const ty = isCrew ? y + 3 : isFuel ? y + 3 : Math.max(y + 4, Math.min(y + (H - dyWt) / 2, ay - dyWt - 11));
+      zones += tag('g', { class: 'zone', 'data-zone': z.id, tabindex: 0, role: 'button' },
+        tag('rect', { x, y, width: W, height: H, rx: 4 }) +
+        icon(ICON_OF[z.id], `x="${cx - 7}" y="${ty}" width="14" height="14" style="color:${NAVY}"`) +
+        text(cx, ty + dyLbl, g.labels[z.id], { fill: INK, 'font-weight': 600, 'font-size': small ? 9 : 10 }) +
+        text(cx, ty + dyArm, `ARM ${fmt(ac.arms[z.id], 1)} in`, { class: 'num', 'font-size': small ? 8.5 : 9, fill: INK2 }) +
+        text(cx, ty + dyWt, '', { class: 'num zw', fill: NAVY, 'font-size': 11.5, 'font-weight': 700 }));
+      if (!isFuel) ticks += tag('circle', { cx: X(ac.arms[z.id]), cy: ay, r: 3, fill: NAVY, stroke: '#fff', 'pointer-events': 'none' });
+    });
+
+    /* Render zones first, then sleek CG range bar, station pins, and compact CG pointer on top */
+    air += zones + ticks;
+    air += line(X(ac.fwdLimit), ay, X(ac.aftLimit), ay, { id: 'envbar', stroke: OK, 'stroke-width': 3.5, 'pointer-events': 'none' });
+    [['FWD', ac.fwdLimit], ['AFT', ac.aftLimit]].forEach(l => air += line(X(l[1]), ay - 5, X(l[1]), ay + 5, { id: 'lim' + l[0], stroke: BAD, 'stroke-width': 1.75, 'pointer-events': 'none' }));
+
+    air += tag('g', { id: 'cgptr', 'pointer-events': 'none' },
+      tag('path', { id: 'cgmark', d: `M0 ${ay + 3} l-7 12 h14 Z`, fill: OK, stroke: '#fff', 'stroke-width': 1.25 }) +
+      tag('rect', { id: 'cgbadge', x: -41, y: ay + 16, width: 82, height: 18, rx: 3, fill: '#fff', stroke: OK, 'stroke-width': 1.5 }) +
+      text(0, ay + 28, '', { id: 'cgtext', class: 'num', 'font-size': 11, 'font-weight': 700, fill: OK }));
+
+    out += tag('g', { id: 'airframe', style: `transform-box:view-box;transform-origin:${px}px ${GROUND}px` }, air);
+    out += tag('path', { d: `M${px} ${GROUND + 4} l-12 19 h24 Z`, fill: NAVY, stroke: '#fff', 'stroke-width': 1.2 });
+    out += text(px, GROUND + 39, `MAIN GEAR PIVOT STA ${fmt(ac.gear, 1)}`, { fill: '#fff', 'font-weight': 600 });
+    $('scene').innerHTML = out;
+    if (typeof View3D !== 'undefined') View3D.init(ac);
+  },
+
+  /* Each block carries the weight typed in its own box; its button shows it. */
+  blockWeight(i) { return parseFloat(document.querySelector(`[data-bw="${i}"]`).value); },
+  blockLabels(ac) {
+    document.querySelectorAll('[data-block]').forEach(b => {
+      const w = this.blockWeight(+b.dataset.block);
+      b.querySelector('.bl').textContent = ac.blocks[+b.dataset.block][1] + (w > 0 ? ` +${fmt(w, w % 1 ? 1 : 0)} lbs` : '');
+    });
+  },
+
+  buildPanels(ac) {
+    $('activeName').textContent = `${ac.name} (${ac.type})`;
+    $('tray').innerHTML = ac.blocks.map((b, i) => `<div class="blkgrp"><button type="button" data-block="${i}" aria-pressed="false">${icon(b[0])}<span class="bl">${b[1]}</span></button>` +
+      `<input type="number" min="0" step="any" inputmode="decimal" data-bw="${i}" placeholder="lbs" aria-label="${b[1]} block weight in pounds"></div>`).join('');
+    View.blockLabels(ac);
+    $('rows').innerHTML = ZONES.map(z => `<tr data-zone="${z.id}"><td><b class="zn">${icon(ICON_OF[z.id])}${z.name}</b><small>${ac.notes[z.id]}</small></td><td class="num">${fmt(ac.arms[z.id], 1)}</td>
+      <td><div class="stepper"><button type="button" data-step="-1" aria-label="Decrease ${z.name}">-</button>
+      <input type="number" min="0" step="any" inputmode="decimal" data-input="${z.id}" aria-label="${z.name} weight in pounds">
+      <button type="button" data-step="1" aria-label="Increase ${z.name}">+</button>
+      <button type="button" data-step="0" title="Clear ${z.name}" aria-label="Clear ${z.name}">&times;</button></div></td><td class="num" data-moment="${z.id}"></td></tr>`).join('');
+    const opts = ZONES.filter(z => z.id !== 'fuel').map(z => `<option value="${z.id}">${z.name}</option>`).join('');
+    $('from').innerHTML = $('to').innerHTML = opts; $('to').value = 'aft'; $('from').value = 'fwd';
+    $('fuelRange').max = ac.placard.fuel;
+  },
+
+  update(ac, loads) {
+    const r = Physics.compute(ac, loads), p = Physics.pitch(ac, r.cg, r.fwd), { X } = this.map(ac), g = ac.geo;
+    $('airframe').style.transform = `rotate(${p.deg}deg)`;
+    const squat = p.deg < 0 ? (X(ac.gear) - X(g.noseGear)) * Math.tan(p.deg * Math.PI / 180) : 0;
+    $('nosegear').style.transform = `translateY(${squat}px)`;
+
+    const cgColor = r.cgState === 'ok' ? OK : BAD;
+    $('cgptr').style.transform = `translateX(${Math.max(48, Math.min(952, X(r.cg)))}px)`;
+    $('cgmark').setAttribute('fill', cgColor);
+    $('cgbadge').setAttribute('stroke', cgColor);
+    $('cgtext').setAttribute('fill', cgColor);
+    $('cgtext').textContent = `CG ${fmt(r.cg, 2)}`;
+
+    const fx = X(r.fwd);
+    $('envbar').setAttribute('x1', fx); $('limFWD').setAttribute('x1', fx); $('limFWD').setAttribute('x2', fx);
+    const att = Math.abs(p.deg) < .05 ? 'LEVEL' : p.deg > 0 ? 'NOSE UP' : 'NOSE DOWN';
+    $('pitch').textContent = `PITCH ATTITUDE ${p.deg >= 0 ? '+' : '-'}${Math.abs(p.deg).toFixed(1)} deg ${att}`;
+
+    const ann = (id, cls, s) => { $(id).className = 'ann ' + cls; $(id).textContent = s; };
+    ann('wStatus', r.overweight ? 'bad' : 'ok', r.overweight ? 'EXCEEDS MTOW' : 'WITHIN ALLOWABLE WEIGHT');
+    ann('cStatus', r.cgState === 'ok' ? 'ok' : 'bad', { ok: 'WITHIN CG LIMITS', fwd: 'FORWARD CG LIMIT EXCEEDED', aft: 'AFT CG LIMIT EXCEEDED' }[r.cgState]);
+    if (p.strike) ann('pStatus', 'bad', 'TAIL STRIKE: CG AFT OF MAIN GEAR');
+    else if (r.cgState === 'aft') ann('pStatus', 'warn', 'CAUTION: TAIL-HEAVY INSTABILITY');
+    else if (r.cgState === 'fwd') ann('pStatus', 'warn', 'CAUTION: NOSE GEAR OVERLOAD RISK');
+    else ann('pStatus', 'ok', 'GROUND ATTITUDE NOMINAL');
+
+    const over = Physics.placards(ac, loads);
+    $('bStatus').hidden = !ac.placard;
+    if (ac.placard) ann('bStatus', over.length ? 'bad' : 'ok', over.length ? `LOAD LIMIT EXCEEDED: ${over.join(', ')}` : 'WITHIN LOAD LIMITS');
+
+    const hyp = Math.abs(ac.bew - 1125) > 1e-9;
+    const rows = [
+      [hyp ? 'Basic Empty Weight (HYPOTHETICAL)' : 'Basic Empty Weight (BEW)', `${fmt(ac.bew)} lbs`], ['Basic Empty CG', `${fmt(ac.bewCg, 2)} in`], ['Basic Empty Moment', `${fmt(ac.bew * ac.bewCg)} lb·in`],
+      ['Maximum Take-Off Weight (MTOW)', `${fmt(ac.mtow)} lbs`], ['Current Total Weight', `${fmt(r.weight)} lbs`, r.overweight],
+      ['Available Useful Load', `${fmt(r.available)} lbs`, r.overweight], ['Total Moment', `${fmt(r.moment)} lb·in`],
+      ['Current CG', `${fmt(r.cg, 2)} in`, r.cgState !== 'ok'], ['Allowable CG Limits', `${fmt(r.fwd, 2)} to ${fmt(ac.aftLimit, 2)} in`]];
+    $('telemetry').innerHTML = rows.map(x => `<div><dt>${x[0]}</dt><dd class="${x[2] ? 'bad' : ''}">${x[1]}</dd></div>`).join('');
+
+    r.items.forEach(i => {
+      const input = document.querySelector(`[data-input="${i.id}"]`);
+      if (input !== document.activeElement) input.value = +i.weight.toFixed(1);
+      fit(input);
+      document.querySelector(`[data-moment="${i.id}"]`).textContent = fmt(i.moment);
+      const z = document.querySelector(`.zone[data-zone="${i.id}"]`);
+      z.classList.toggle('loaded', i.weight > 0);
+      z.querySelector('.zw').textContent = `${fmt(i.weight)} lbs`;
+      z.setAttribute('aria-label', `${i.id} zone, ${fmt(i.weight)} pounds`);
+    });
+    $('totals').innerHTML = `<tr><td><b>Total (incl. BEW)</b><small>Includes ${fmt(ac.bew)} lbs Basic Empty Weight (empty aircraft)</small></td><td></td><td class="tot-wt"><span class="tot-lbl">Total Weight:</span> ${fmt(r.weight)} lbs</td><td class="num"><span class="tot-lbl">Total Moment:</span> ${fmt(r.moment)}</td></tr>`;
+    if ($('fuelNum') !== document.activeElement) $('fuelNum').value = +loads.fuel.toFixed(1);
+    fit($('fuelNum'));
+    $('gal').textContent = `${fmt(loads.fuel / 6, 1)} US gal at 6 lbs/gal`;
+    this.chart(ac, r);
+    if (typeof View3D !== 'undefined') View3D.update(ac, loads);
+  },
+
+  chart(ac, r) {
+    const top = Physics.fwdLimit(ac, ac.mtow), xStep = 2;
+    const x0 = Math.floor(Math.min(ac.fwdLimit - 1.5, r.cg - 1) / xStep) * xStep;
+    const x1 = Math.ceil(Math.max(ac.aftLimit + 1.5, r.cg + 1) / xStep) * xStep;
+    const y0 = Math.floor((ac.bew - 100) / 100) * 100;
+    const rawY1 = Math.max(ac.mtow + 150, r.weight + 80);
+    const yStep = (rawY1 - y0) > 1600 ? 400 : 200;
+    const y1 = Math.ceil(rawY1 / yStep) * yStep;
+
+    const L = 66, R = 498, T = 26, B = 326;
+    const X = v => L + (v - x0) / (x1 - x0) * (R - L);
+    const Y = v => B - (v - y0) / (y1 - y0) * (B - T);
+    let o = tag('rect', { x: L, y: T, width: R - L, height: B - T, fill: '#FAFBFC', stroke: '#CBD5E1' });
+
+    for (let cx = x0; cx <= x1 + 1e-6; cx += xStep) {
+      const px = X(cx);
+      if (cx > x0 && cx < x1) o += line(px, T, px, B, { stroke: '#E5E7EB', 'stroke-dasharray': '3 3' });
+      o += line(px, B, px, B + 5, { stroke: '#94A3B8' }) + text(px, B + 19, fmt(cx, 0), { class: 'num', fill: INK2 });
+    }
+    for (let wy = y0; wy <= y1 + 1e-6; wy += yStep) {
+      const py = Y(wy);
+      if (wy > y0 && wy < y1) o += line(L, py, R, py, { stroke: '#E5E7EB', 'stroke-dasharray': '3 3' });
+      o += line(L - 5, py, L, py, { stroke: '#94A3B8' }) + text(L - 9, py + 4, fmt(wy), { class: 'num', 'text-anchor': 'end', fill: INK2 });
+    }
+
+    const env = [[ac.fwdLimit, ac.bew], ...(ac.fwdPoints ? ac.fwdPoints.map(([w, c]) => [c, w]) : [[ac.fwdLimit, ac.mtow]]), [ac.aftLimit, ac.mtow], [ac.aftLimit, ac.bew]];
+    o += tag('polygon', { points: env.map(q => `${X(q[0])},${Y(q[1])}`).join(' '), fill: '#DCFCE7', 'fill-opacity': .65, stroke: OK, 'stroke-width': 1.75 });
+    o += text((X(top) + X(ac.aftLimit)) / 2, Y(ac.mtow) - 7, `MTOW ${fmt(ac.mtow)} lbs`, { fill: OK, 'font-weight': 600 });
+    o += text(X(ac.fwdLimit) - 6, Y((ac.bew + (ac.fwdPoints ? ac.fwdPoints[0][0] : ac.mtow)) / 2) + 4, `FWD ${ac.fwdLimit}`, { fill: OK, 'text-anchor': 'end', 'font-weight': 600 });
+    o += text(X(ac.aftLimit) + 6, Y((ac.bew + ac.mtow) / 2) + 4, `AFT ${ac.aftLimit}`, { fill: OK, 'text-anchor': 'start', 'font-weight': 600 });
+
+    const c = r.overweight || r.cgState !== 'ok' ? BAD : OK, x = X(r.cg), y = Y(r.weight);
+    o += line(L, y, R, y, { stroke: c, 'stroke-width': 1.25, 'stroke-dasharray': '4 3', 'stroke-opacity': .75 });
+    o += line(x, T, x, B, { stroke: c, 'stroke-width': 1.25, 'stroke-dasharray': '4 3', 'stroke-opacity': .75 });
+    o += tag('circle', { cx: X(ac.bewCg), cy: Y(ac.bew), r: 4.5, fill: '#fff', stroke: NAVY, 'stroke-width': 2 });
+    o += tag('circle', { cx: x, cy: y, r: 6.5, fill: c, stroke: '#fff', 'stroke-width': 2 });
+
+    const flip = x > R - 160;
+    const bx = Math.max(L + 6, Math.min(R - 154, flip ? x - 158 : x + 10));
+    const by = Math.max(T + 6, Math.min(B - 28, y - 24));
+    o += tag('rect', { x: bx, y: by, width: 148, height: 22, rx: 4, fill: '#fff', stroke: c, 'stroke-width': 1.2 });
+    o += text(bx + 74, by + 15, `${fmt(r.weight)} lbs · ${fmt(r.cg, 2)} in`, { class: 'num pill', fill: c, 'font-weight': 600 });
+
+    o += text((L + R) / 2, 368, 'CG POSITION (in aft of datum)', { fill: INK2, 'font-weight': 600 });
+    o += text(L, 15, 'TOTAL WEIGHT (lbs)', { 'text-anchor': 'start', fill: INK2, 'font-weight': 600 });
+    $('chart').innerHTML = o;
+  }
+};
