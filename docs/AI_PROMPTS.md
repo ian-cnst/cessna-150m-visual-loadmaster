@@ -1,6 +1,6 @@
 # AI Prompt Documentation
 
-Tool: Claude (Anthropic). It generated the code, interface, drawings, calculations, drag and drop, and tests from the prompt below.
+Tool: Claude (Anthropic) & Gemini (Google). Claude generated the initial code, interface, drawings, calculations, drag and drop, and tests from Prompt 1, and Gemini assisted with later 3D overlay refinements.
 Add any later prompts, and note what the group reviewed, tested or changed.
 
 ## Prompt 1 (initial build)
@@ -8,81 +8,81 @@ Add any later prompts, and note what the group reviewed, tested or changed.
 ````text
 Act as a Senior Frontend Engineer and Aviation Systems UI Designer. Build a complete, responsive, single-page web application titled **"Weight and Balance Calculator: Interactive Visual Loadmaster"** using clean, modular HTML5, CSS3, and Vanilla JavaScript (zero external build tools required so it runs directly in any browser and deploys cleanly).
 
-### 1. Visual Identity & Anti-"Vibecoded" Design Constraints
+### 1. Visual Identity & Design Constraints
 Design the interface to look like a real-world **Electronic Flight Bag (EFB) and aviation dispatch engineering tool** (inspired by ForeFlight, Jeppesen charts, and Boeing/Garmin avionics manuals).
-* **Strict Visual Guardrails (DO NOT USE):**
-  * NO purple, indigo, or neon gradients.
-  * NO dark-mode glassmorphism cards, glowing borders, or floating blobs.
-  * NO emojis anywhere in the UI, buttons, or loading zones.
-  * NO generic marketing headers or oversized pill badges.
-* **Color System (High-Contrast Aviation Dispatch Daylight Palette):**
-  * Primary Canvas: `#F3F4F6` (Technical Paper Gray)
-  * Instrument Panels / Cards: `#FFFFFF` with crisp `1px solid #D1D5DB` structural hairline borders and `4px` border radius.
-  * Typography Ink: `#111827` (Primary), `#4B5563` (Secondary labels).
-  * Reference / Datum Accent: `#0F4C81` (Avionics Navy).
-  * Semantic Status Colors ONLY: Nominal/Safe `#15803D` (bg `#DCFCE7`), Caution `#B45309` (bg `#FEF3C7`), Exceedance/Warning `#B91C1C` (bg `#FEE2E2`).
-* **Typography:**
-  * Use `'IBM Plex Sans', 'Inter', system-ui, sans-serif` for labels and headings.
-  * Use `'IBM Plex Mono', 'JetBrains Mono', monospace` with `font-variant-numeric: tabular-nums` on **every** weight, arm, moment, and CG readout so numbers never shift width during live updates.
+- **Strict Visual Guardrails (DO NOT USE):**
+  - NO purple, indigo, or neon gradients.
+  - NO dark-mode glassmorphism cards, glowing borders, or floating blobs.
+  - NO emojis anywhere in the UI, buttons, or loading zones.
+  - NO generic marketing headers or oversized pill badges.
+- **Color System (High-Contrast Aviation Dispatch Daylight Palette):**
+  - Primary Canvas: `#F3F4F6` (Technical Paper Gray)
+  - Instrument Panels / Cards: `#FFFFFF` with crisp `1px solid #D1D5DB` structural hairline borders and `4px` border radius.
+  - Typography Ink: `#111827` (Primary), `#4B5563` (Secondary labels).
+  - Reference / Datum Accent: `#0F4C81` (Avionics Navy).
+  - Semantic Status Colors ONLY: Nominal/Safe `#15803D` (bg `#DCFCE7`), Caution `#B45309` (bg `#FEF3C7`), Exceedance/Warning `#B91C1C` (bg `#FEE2E2`).
+- **Typography:**
+  - Use `'IBM Plex Sans', 'Inter', system-ui, sans-serif` for labels and headings.
+  - Use `'IBM Plex Mono', 'JetBrains Mono', monospace` with `font-variant-numeric: tabular-nums` on **every** weight, arm, moment, and CG readout so numbers never shift width during live updates.
 
 ---
 
 ### 2. Interactive 2D Aircraft Side-Profile Visualization (Custom SVG)
-* Render a crisp, CAD/blueprint-style 2D side-profile SVG for each aircraft showing fuselage contours, wing cross-section, empennage, nose gear, and main landing gear.
-* **Engineering Overlays:**
-  * Vertical dashed **Datum Line (STA 0.0)** at the nose/reference point.
-  * Horizontal **Station Ruler** along the bottom showing inch markings.
-  * Triangular **Main Landing Gear Pivot Fulcrum** marker beneath the main wheel.
-  * Live **Center of Gravity (CG) Pointer** along the fuselage axis that moves horizontally in real time as weight distribution changes, changing color if it crosses the forward or aft CG limits.
-* **Loading Zones on Aircraft:**
-  * Render all 5 required zones (**Crew**, **Passenger (PAX)**, **Forward Cargo**, **Aft Cargo**, **Fuel**) as distinct, clickable/droppable bounding regions positioned accurately along the fuselage/wing profile. Each zone displays its name, station arm (`in`), and current loaded weight (`lbs`).
+- Render a crisp, CAD/blueprint-style 2D side-profile SVG for each aircraft showing fuselage contours, wing cross-section, empennage, nose gear, and main landing gear.
+- **Engineering Overlays:**
+  - Vertical dashed **Datum Line (STA 0.0)** at the nose/reference point.
+  - Horizontal **Station Ruler** along the bottom showing inch markings.
+  - Triangular **Main Landing Gear Pivot Fulcrum** marker beneath the main wheel.
+  - Live **Center of Gravity (CG) Pointer** along the fuselage axis that moves horizontally in real time as weight distribution changes, changing color if it crosses the forward or aft CG limits.
+- **Loading Zones on Aircraft:**
+  - Render all 5 required zones (**Crew**, **Passenger (PAX)**, **Forward Cargo**, **Aft Cargo**, **Fuel**) as distinct, clickable/droppable bounding regions positioned accurately along the fuselage/wing profile. Each zone displays its name, station arm (`in`), and current loaded weight (`lbs`).
 
 ---
 
 ### 3. Dual-Mode Interactive Loading (Drag-and-Drop + Mobile/Numeric Controls)
 Support both desktop drag-and-drop and touch/mobile precision input without relying solely on drag-and-drop:
 1. **Drag-and-Drop Dispatch Tray & Zone Transfers:**
-   * Provide draggable standard load blocks (e.g., `Crew +170 lbs`, `PAX +170 lbs`, `Cargo +50 lbs`, `Heavy Cargo +200 lbs`, `Fuel +60 lbs`) that users can drag into any aircraft zone.
-   * Allow users to **drag an active load directly from one zone to another** (e.g., shifting weight from Forward Cargo to Aft Cargo) to immediately observe moment and pitch changes.
+  - Provide draggable standard load blocks (e.g., `Crew +170 lbs`, `PAX +170 lbs`, `Cargo +50 lbs`, `Heavy Cargo +200 lbs`, `Fuel +60 lbs`) that users can drag into any aircraft zone.
+  - Allow users to **drag an active load directly from one zone to another** (e.g., shifting weight from Forward Cargo to Aft Cargo) to immediately observe moment and pitch changes.
 2. **Mobile & Precision Load Manifest Table (Alternative Input):**
-   * Below or beside the aircraft diagram, provide a structured **Load Manifest Table** listing each zone (`Crew`, `PAX`, `Forward Cargo`, `Aft Cargo`, `Fuel`), its Arm (`in`), a direct numeric `<input type="number">`, `-` / `+` increment buttons, a quick-clear (`0`) button, and calculated Moment (`lb·in`).
-   * Include a dedicated Fuel slider + numeric input synced to the Fuel zone.
+  - Below or beside the aircraft diagram, provide a structured **Load Manifest Table** listing each zone (`Crew`, `PAX`, `Forward Cargo`, `Aft Cargo`, `Fuel`), its Arm (`in`), a direct numeric `<input type="number">`, `-` / `+` increment buttons, a quick-clear (`0`) button, and calculated Moment (`lb·in`).
+  - Include a dedicated Fuel slider + numeric input synced to the Fuel zone.
 
 ---
 
 ### 4. Real-Time Physics Pitch & Tilt Animation
-* Anchor the aircraft SVG's CSS `transform-origin` precisely at the **Main Landing Gear ground contact point**.
-* Whenever weight is added, edited, removed, or moved between zones, compute the CG offset relative to the neutral balance point and smoothly animate (`transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1)`) the aircraft's pitch angle:
-  * **Forward-heavy CG:** Nose pitches downward (compressing nose gear).
-  * **Aft-heavy CG:** Nose pitches upward; if CG exceeds the aft limit past the main gear pivot, visibly tip the tail downward to warn of a tail-strike / aft-CG instability.
-* Include a subtle horizon/ground reference line and a live **Pitch Attitude Readout (deg)** so the tilting effect is unmistakable.
+- Anchor the aircraft SVG's CSS `transform-origin` precisely at the **Main Landing Gear ground contact point**.
+- Whenever weight is added, edited, removed, or moved between zones, compute the CG offset relative to the neutral balance point and smoothly animate (`transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1)`) the aircraft's pitch angle:
+  - **Forward-heavy CG:** Nose pitches downward (compressing nose gear).
+  - **Aft-heavy CG:** Nose pitches upward; if CG exceeds the aft limit past the main gear pivot, visibly tip the tail downward to warn of a tail-strike / aft-CG instability.
+- Include a subtle horizon/ground reference line and a live **Pitch Attitude Readout (deg)** so the tilting effect is unmistakable.
 
 ---
 
 ### 5. Weight & Balance Telemetry, CG Envelope Graph & Status Annunciators
-* **Live Telemetry Readouts (always visible, updating in real time):**
-  * Basic Empty Weight (BEW) & Basic Empty CG
-  * Maximum Take-Off Weight (MTOW)
-  * Current Total Aircraft Weight
-  * Remaining / Available Useful Load (`MTOW - Current Weight`, highlighted in red if negative)
-  * Total Moment (`lb·in`)
-  * Current Center of Gravity (`in`)
-  * Allowable CG Limits (`Forward Limit` to `Aft Limit`)
-* **2D CG Envelope Chart:**
-  * Render an interactive SVG or HTML5 Canvas scatter plot with **CG Position (inches)** on the X-axis and **Total Weight (lbs)** on the Y-axis, showing the shaded safe operating envelope box/polygon and a live crosshair plotting the aircraft's current `(CG, Weight)` coordinate.
-* **Status Indicators:**
-  * Clear annunciator badges displaying:
-    * **Weight Status:** `WITHIN ALLOWABLE WEIGHT` (Green) vs. `EXCEEDS MTOW` (Red)
-    * **CG Envelope Status:** `WITHIN CG LIMITS` (Green) vs. `FORWARD CG LIMIT EXCEEDED` / `AFT CG LIMIT EXCEEDED` (Red)
+- **Live Telemetry Readouts (always visible, updating in real time):**
+  - Basic Empty Weight (BEW) & Basic Empty CG
+  - Maximum Take-Off Weight (MTOW)
+  - Current Total Aircraft Weight
+  - Remaining / Available Useful Load (`MTOW - Current Weight`, highlighted in red if negative)
+  - Total Moment (`lb·in`)
+  - Current Center of Gravity (`in`)
+  - Allowable CG Limits (`Forward Limit` to `Aft Limit`)
+- **2D CG Envelope Chart:**
+  - Render an interactive SVG or HTML5 Canvas scatter plot with **CG Position (inches)** on the X-axis and **Total Weight (lbs)** on the Y-axis, showing the shaded safe operating envelope box/polygon and a live crosshair plotting the aircraft's current `(CG, Weight)` coordinate.
+- **Status Indicators:**
+  - Clear annunciator badges displaying:
+    - **Weight Status:** `WITHIN ALLOWABLE WEIGHT` (Green) vs. `EXCEEDS MTOW` (Red)
+    - **CG Envelope Status:** `WITHIN CG LIMITS` (Green) vs. `FORWARD CG LIMIT EXCEEDED` / `AFT CG LIMIT EXCEEDED` (Red)
 
 ---
 
 ### 6. Built-In Validation Test Scenarios & Responsive Layout
-* **Validation Toolbar:** Include 3 one-click test scenario buttons plus a `Reset to Zero Payload` button so users can immediately verify required test conditions:
-  * *Test 1: Nominal Dispatch (Safe Weight & CG)*
-  * *Test 2: Aft CG Exceedance (Tail-Heavy)*
-  * *Test 3: Over-MTOW Exceedance (Overweight)*
-* **Device Compatibility:** Use responsive CSS Grid and Flexbox (`@media` breakpoints for desktop, tablet, and `375px` mobile viewports) with minimum `44px` touch targets on mobile devices.
+- **Validation Toolbar:** Include 3 one-click test scenario buttons plus a `Reset to Zero Payload` button so users can immediately verify required test conditions:
+  - *Test 1: Nominal Dispatch (Safe Weight & CG)*
+  - *Test 2: Aft CG Exceedance (Tail-Heavy)*
+  - *Test 3: Over-MTOW Exceedance (Overweight)*
+- **Device Compatibility:** Use responsive CSS Grid and Flexbox (`@media` breakpoints for desktop, tablet, and `375px` mobile viewports) with minimum `44px` touch targets on mobile devices.
 ````
 
 ## Follow-up prompts
@@ -113,4 +113,5 @@ Support both desktop drag-and-drop and touch/mobile precision input without rely
 - "is the wing really sit on top of the roof with space?" (AI lowered the wing onto the cabin roof)
 - "is the cg really outside the plane?" (AI added a CG marker inside the cabin and explained the rails are only the measuring scale)
 - "bring back the ui prompt" (AI restored the Visual Identity section of Prompt 1 in this file)
-- Notes: the group reviewed screenshots for Tests 1 to 3, and the 2D and 3D views.
+- Screenshot of overlapping 3D zone cards when zoomed out; "send whole updated codes." (AI fanned the 3D zone cards around the fuselage perimeter with SVG leader lines, added bidirectional 2D collision avoidance with lower-bound clamping above the runway ruler, and added a zoom-responsive `.compact` card style in `styles.css`)
+- Attached Performance Task 8 PDF; "based on this" (AI audited the application against all 10 technical requirements and the 5-criteria rubric, confirming full compliance and listing the 8 final submission deliverables)
