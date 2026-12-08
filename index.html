@@ -11,6 +11,8 @@
   <meta property="og:description" content="Interactive 2D and 3D aircraft weight and balance calculator with real-time CG envelope tracking and pitch response.">
 
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -18,9 +20,12 @@
 </head>
 <body>
   <header class="top">
-    <div>
-      <h1>Aircraft Weight &amp; Balance Calculator</h1>
-      <p>Interactive Station Loading, Pitch Attitude &amp; CG Envelope Verification</p>
+    <div class="brand">
+      <img class="logo" src="favicon.svg" width="44" height="44" alt="Interactive Visual Loadmaster logo">
+      <div>
+        <h1>Aircraft Weight &amp; Balance Calculator</h1>
+        <p>Interactive Station Loading, Pitch Attitude &amp; CG Envelope Verification</p>
+      </div>
     </div>
     <div class="active">Chosen Aircraft <strong id="activeName">Cessna 150M (Normal Category)</strong></div>
   </header>
@@ -61,6 +66,12 @@
       <div class="scroll" id="view2d">
         <svg id="scene" viewBox="0 0 1000 540" role="img" aria-label="Aircraft side profile and load stations"></svg>
       </div>
+      <div class="zoom2d" id="zoom2d" role="group" aria-label="2D profile zoom">
+        <span>Zoom</span>
+        <button type="button" data-z="-1" aria-label="Zoom out">&minus;</button>
+        <button type="button" data-z="1" aria-label="Zoom in">+</button>
+        <button type="button" data-z="0">Fit</button>
+      </div>
       <div class="view3d" id="view3d" hidden>
         <div class="stage3d" id="stage3d">
           <canvas id="canvas3d" aria-label="Interactive 3D Cessna 150M weight and balance model"></canvas>
@@ -90,7 +101,7 @@
           </div>
         </div>
       </div>
-      <p class="swipe">Swipe horizontally to inspect full fuselage.</p>
+      <p class="swipe">Pinch to zoom. In the 2D profile you can also use the + and - buttons, then swipe to pan.</p>
     </section>
 
     <section class="panel telemetry">
@@ -141,5 +152,19 @@
   <script src="js/view.js"></script>
   <script src="js/view3d.js"></script>
   <script src="js/app.js"></script>
+  <script>
+    /* 2D profile zoom buttons (phones): the whole aircraft is shown by default; zoom in, then swipe to pan. */
+    (() => {
+      const bar = document.getElementById('zoom2d'), scene = document.getElementById('scene');
+      if (!bar || !scene) return;
+      let pct = 100;
+      bar.addEventListener('click', e => {
+        const b = e.target.closest('[data-z]'); if (!b) return;
+        const d = +b.dataset.z;
+        pct = d === 0 ? 100 : Math.max(100, Math.min(300, pct + d * 50));
+        scene.style.width = pct + '%';
+      });
+    })();
+  </script>
 </body>
 </html>

@@ -24,8 +24,13 @@
   display: none;
 }
 
+html {
+  overflow-x: hidden;
+}
+
 body {
   margin: 0;
+  min-width: 0;
   background: var(--canvas);
   color: var(--ink);
   font: 14px/1.45 var(--sans);
@@ -95,6 +100,20 @@ button:hover {
   background: var(--card);
   border-bottom: 3px solid var(--navy);
   padding: 12px 16px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.logo {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
 }
 
 h1 {
@@ -1126,7 +1145,7 @@ tr.over {
   }
 
   #scene {
-    min-width: 800px;
+    min-width: 0;
   }
 
   .swipe {
@@ -1194,5 +1213,153 @@ tr.over {
   #nosegear,
   #cgptr {
     transition: none;
+  }
+}
+
+/* Zoom buttons for the 2D profile: phones only */
+.zoom2d {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  #view2d[hidden] + .zoom2d {
+    display: none;
+  }
+
+  .zoom2d {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin: 14px 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink2);
+  }
+
+  .zoom2d button {
+    min-height: 36px;
+    min-width: 44px;
+    padding: 0 12px;
+    font-size: 16px;
+  }
+
+
+  /* 3D stage on phones: taller, tidy HUD, no legend, small hide button at the bottom right */
+  .stage3d {
+    height: 400px;
+    overflow: visible;
+    margin-bottom: 40px;
+  }
+
+  /* tighten the gap between the legend and Orbit Angle */
+  .ctrl3d {
+    padding-top: 0;
+    gap: 8px;
+  }
+
+  .orbit-lbl input[type="range"] {
+    min-height: 32px;
+  }
+
+  #view2d {
+    margin-bottom: 0;
+  }
+
+  .hud3d {
+    top: 6px;
+    left: 6px;
+    right: 6px;
+    gap: 4px;
+  }
+
+  .hud3d-item {
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+
+  /* legend sits in its own strip under the stage, below the station measurements */
+  .legend3d {
+    top: 100%;
+    bottom: auto;
+    left: 0;
+    right: 0;
+    margin-top: 8px;
+    justify-content: center;
+    gap: 14px;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+
+  .stage3d > button {
+    top: auto !important;
+    bottom: 8px !important;
+    right: 8px !important;
+    min-height: 32px !important;
+    padding: 4px 10px !important;
+    font-size: 12px !important;
+  }
+
+  .lbl3d {
+    padding: 2px 5px;
+    font-size: 9px;
+  }
+
+  /* totals: one clean card instead of a cramped grid row */
+  .manifest tfoot tr {
+    display: block;
+    margin-top: 10px;
+    padding: 12px;
+    background: #F1F5F9;
+    border: 1px solid #CBD5E1;
+    border-radius: 6px;
+  }
+
+  .manifest tfoot td {
+    display: block;
+    padding: 0;
+    background: none;
+    border: 0;
+    text-align: left;
+  }
+
+  .manifest tfoot td:nth-child(2) {
+    display: none;
+  }
+
+  .manifest tfoot td:first-child {
+    padding-bottom: 8px;
+    font-size: 15px;
+    color: var(--ink);
+  }
+
+  .manifest tfoot td:first-child small {
+    margin-top: 2px;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--ink2);
+  }
+
+  .manifest tfoot td.tot-wt,
+  .manifest tfoot td.num {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0 0;
+    margin-top: 8px;
+    border-top: 1px solid #CBD5E1;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--navy);
+    text-align: right;
+  }
+
+  .manifest tfoot .tot-lbl {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink2);
   }
 }

@@ -85,7 +85,7 @@ const View3D = (() => {
     view3d.hidden = !is3d;
     if (hint) {
       hint.textContent = is3d
-        ? 'Drag a block onto a 3D zone to load weight, or drag one loaded 3D zone onto another to move its weight. Drag to orbit (one finger on a phone), scroll or pinch to zoom. On a touch screen, press and hold a loaded zone to move its weight.'
+        ? 'Drag a block onto a 3D zone (or tap a block then tap a 3D zone) to load weight, or drag one loaded 3D zone onto another to move its weight. Drag to orbit (one finger on a phone), scroll or pinch to zoom. On a touch screen, press and hold a loaded zone to move its weight.'
         : 'Type a weight for each block, then drag a block onto a zone, or tap a block and then tap a zone. Drag a loaded zone onto another zone to move all of its weight, or use Move payload below the manifest for a partial amount.';
     }
     if (is3d) {
@@ -268,6 +268,10 @@ const View3D = (() => {
     // zone cards: project, then nudge apart so they never sit on top of each other
     if (airframe) {
       const shown = [];
+      // cards shrink as the camera pulls back so they stay clear of the aircraft: full size when close,
+      // name + weight only (smaller) when zoomed out
+      const cs = Math.max(0.52, Math.min(1, 26 / camDist));
+      const compact = cs < 0.86;
       Object.keys(zones).forEach(id => {
         const card = zoneCardEls[id];
         if (!card) return;
@@ -275,20 +279,31 @@ const View3D = (() => {
         const sx = (tmpVec.x * 0.5 + 0.5) * w, sy = (-tmpVec.y * 0.5 + 0.5) * h;
         if (!showZones || tmpVec.z > 1 || sx < 24 || sx > w - 24 || sy < 36 || sy > h - 42) { card.hidden = true; return; }
         card.hidden = false;
-        shown.push({ card, sx, sy, cw: card.offsetWidth || 90, ch: card.offsetHeight || 44 });
+        const armEl = card.querySelector('.z3-arm'); if (armEl) armEl.style.display = compact ? 'none' : '';
+        shown.push({ card, sx, sy, cw: (card.offsetWidth || 90) * cs, ch: (card.offsetHeight || 44) * cs });
       });
       shown.sort((a, b) => a.sy - b.sy);
       for (let pass = 0; pass < 4; pass++) {
         for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) {
           const a = shown[i], b = shown[j];
           if (Math.abs(a.sx - b.sx) < (a.cw + b.cw) / 2 && Math.abs(a.sy - b.sy) < (a.ch + b.ch) / 2) {
-            b.sy = a.sy + (a.ch + b.ch) / 2 + 3;
+            b.sy = a.sy + (a.ch + b.ch) / 2 + 2;
           }
         }
       }
+      if (cs < 0.72 && shown.length > 1) {
+        // zoomed far out the aircraft is tiny: lay the cards out in one tidy row above it instead of on top of it
+        shown.sort((p, q) => p.sx - q.sx);
+        const gap = 4, total = shown.reduce((t, c) => t + c.cw + gap, -gap);
+        const midX = shown.reduce((t, c) => t + c.sx, 0) / shown.length;
+        const topY = Math.min(...shown.map(c => c.sy)) - 40;
+        let x = Math.max(8, Math.min(w - 8 - total, midX - total / 2));
+        const rowY = Math.max(70, topY);
+        shown.forEach(c => { c.sx = x + c.cw / 2; c.sy = rowY; x += c.cw + gap; });
+      }
       shown.forEach(s => {
         const y = Math.min(h - 44, s.sy);
-        s.card.style.transform = `translate(-50%, -50%) translate(${s.sx.toFixed(1)}px, ${y.toFixed(1)}px)`;
+        s.card.style.transform = `translate(-50%, -50%) translate(${s.sx.toFixed(1)}px, ${y.toFixed(1)}px) scale(${cs.toFixed(3)})`;
       });
     }
 
@@ -305,7 +320,7 @@ const View3D = (() => {
     const pivotPt = projectToStage(0, 0.24, badgeZ, w, h);
     const datumPt = projectToStage(staX(lastAc, 0), 0.05, badgeZ, w, h);
     let datumExtraY = 12;
-    if (datumPt && pivotPt && Math.abs(datumPt.x - pivotPt.x) < 135 && Math.abs(datumPt.y - pivotPt.y) < 28) datumExtraY = -14;
+    if (datumPt && pivotPt && Math.abs(datumPt.x - pivotPt.x) < 135 && Math.abs(datumPt.y - pivotPt.y) < 28) datumExtraY = -30;
     placeBadge(pivotEl, pivotPt, w, h, 14);
     placeBadge(datumEl, datumPt, w, h, datumExtraY);
   }
