@@ -36,6 +36,13 @@
     focusZone(id) { say(`${name(id)} selected. Enter a weight in the Load Manifest.`); document.querySelector(`[data-input="${id}"]`).focus(); }
   });
 
+  if (typeof LoadSheet !== 'undefined' && typeof LoadSheet.init === 'function') {
+    LoadSheet.init({
+      triggerSelector: '#openLoadSheetBtn',
+      getState: () => ({ ac, loads })
+    });
+  }
+
   const SAMPLE = { bew: ac.bew, bewCg: ac.bewCg };
 
   $('tray').addEventListener('input', () => View.blockLabels(ac));
