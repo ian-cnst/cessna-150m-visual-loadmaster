@@ -39,7 +39,7 @@
   const SAMPLE = { bew: ac.bew, bewCg: ac.bewCg };
 
   $('tray').addEventListener('input', () => View.blockLabels(ac));
-  document.addEventListener('input', e => { if (e.target.matches('input[type=number]')) fit(e.target); });
+  document.addEventListener('input', e => { if (e.target.matches('input[type=number]') && !e.target.dataset.input) fit(e.target); });
 
   function select(k) {
     key = k; ac = AIRCRAFT[k]; Object.assign(ac, SAMPLE); loads = load(0, 0, 0, 0, 0);
@@ -60,15 +60,7 @@
   });
   $('rows').addEventListener('input', e => { const id = e.target.dataset.input; if (id) set(id, parseFloat(e.target.value)); });
   $('rows').addEventListener('focusout', e => { const id = e.target.dataset.input; if (id) e.target.value = +loads[id].toFixed(1); });
-  $('rows').addEventListener('click', e => {
-    const b = e.target.closest('[data-step]'); if (!b) return;
-    const id = b.closest('tr').dataset.zone, d = +b.dataset.step;
-    const step = 10;
-    set(id, d ? loads[id] + d * step : 0);
-  });
-  $('fuelRange').addEventListener('input', e => set('fuel', +e.target.value));
-  $('fuelNum').addEventListener('input', e => set('fuel', parseFloat(e.target.value)));
-  $('fuelNum').addEventListener('blur', e => { e.target.value = +loads.fuel.toFixed(1); });
+  $('rows').addEventListener('input', e => { const id = e.target.dataset.slider; if (id) set(id, +e.target.value); });
   $('move').addEventListener('submit', e => { e.preventDefault(); transfer($('from').value, $('to').value, +$('moveAmt').value); });
   select(key);
 })();

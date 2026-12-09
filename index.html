@@ -3,12 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Cessna 150M — Weight &amp; Balance Calculator</title>
-  <meta name="description" content="Interactive 2D and 3D Cessna 150M aircraft weight and balance calculator with real-time CG envelope tracking and pitch simulation.">
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://visual-loadmaster.vercel.app/">
-  <meta property="og:title" content="Cessna 150M Interactive Visual Loadmaster">
-  <meta property="og:description" content="Interactive 2D and 3D aircraft weight and balance calculator with real-time CG envelope tracking and pitch response.">
+  <title>Cessna 150M - Weight &amp; Balance Calculator</title>
 
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
@@ -20,12 +15,9 @@
 </head>
 <body>
   <header class="top">
-    <div class="brand">
-      <img class="logo" src="favicon.svg" width="44" height="44" alt="Interactive Visual Loadmaster logo">
-      <div>
-        <h1>Aircraft Weight &amp; Balance Calculator</h1>
-        <p>Interactive Station Loading, Pitch Attitude &amp; CG Envelope Verification</p>
-      </div>
+    <div>
+      <h1>Aircraft Weight &amp; Balance Calculator</h1>
+      <p>Interactive Station Loading, Pitch Attitude &amp; CG Envelope Verification</p>
     </div>
     <div class="active">Chosen Aircraft <strong id="activeName">Cessna 150M (Normal Category)</strong></div>
   </header>
@@ -104,11 +96,6 @@
       <p class="swipe">Pinch to zoom. In the 2D profile you can also use the + and - buttons, then swipe to pan.</p>
     </section>
 
-    <section class="panel telemetry">
-      <h2>Live Telemetry</h2>
-      <dl id="telemetry"></dl>
-    </section>
-
     <section class="panel manifest">
       <h2>Load Manifest</h2>
       <table>
@@ -123,12 +110,6 @@
         <tbody id="rows"></tbody>
         <tfoot id="totals"></tfoot>
       </table>
-      <div class="fuel">
-        <label for="fuelRange">Fuel quantity</label>
-        <input type="range" id="fuelRange" min="0" step="0.5" value="0">
-        <input type="number" id="fuelNum" min="0" step="any" inputmode="decimal" aria-label="Fuel weight in pounds">
-        <span id="gal"></span>
-      </div>
       <form class="move" id="move">
         <span class="lbl">Move payload</span>
         <label>From <select id="from"></select></label>
@@ -138,9 +119,43 @@
       </form>
     </section>
 
-    <section class="panel envelope">
-      <h2>CG Envelope <span class="legend"><span><i class="dot-bew"></i>BEW</span><span><i class="dot-cg"></i>Current CG</span></span></h2>
-      <svg id="chart" viewBox="0 0 520 380" role="img" aria-label="CG envelope chart"></svg>
+    <section class="panel analysis">
+      <h2>
+        <span>Live Telemetry and CG Envelope</span>
+        <span class="sub-formula" id="analysisMode">1977 Cessna 150M POH Standard</span>
+      </h2>
+      <div id="stats" class="stats" aria-label="Key telemetry summary"></div>
+      <div class="analysis-grid">
+        <div class="analysis-left">
+          <div class="analysis-block">
+            <h3 class="sub">
+              <span>Weight &amp; Moment Breakdown</span>
+              <span class="sub-formula">Moment = Weight &times; Arm</span>
+            </h3>
+            <div id="telemetry" class="calc"></div>
+          </div>
+          <div class="analysis-block">
+            <h3 class="sub checks-h">
+              <span>Limit &amp; Safety Checks</span>
+              <span class="sub-formula">FAR 23 Normal Category</span>
+            </h3>
+            <div id="limits" class="checks" aria-label="Limit checks"></div>
+          </div>
+        </div>
+        <div class="analysis-right">
+          <h3 class="sub">
+            <span>CG Envelope</span>
+            <span class="legend">
+              <span><i class="swatch-env"></i>Envelope</span>
+              <span><i class="dot-bew"></i>BEW</span>
+              <span><i class="dot-cg"></i>Current CG</span>
+            </span>
+          </h3>
+          <div class="chart-wrap">
+            <svg id="chart" viewBox="0 0 520 430" role="img" aria-label="CG envelope chart"></svg>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
