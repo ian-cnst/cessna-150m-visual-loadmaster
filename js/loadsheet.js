@@ -11,14 +11,17 @@ const LoadSheet = (() => {
   let lastState = null;
   let lastTimestamp = '';
   let initialized = false;
+  let stateGetter = null;
 
-  const fmtNum = (n, d = 1) =>
-    typeof fmt === 'function'
-      ? fmt(n, d)
-      : Number(n || 0).toLocaleString(undefined, {
-          minimumFractionDigits: d,
-          maximumFractionDigits: d
-        });
+  const fmtNum = (n, d = 1) => {
+    try {
+      if (typeof fmt === 'function') return fmt(n, d);
+    } catch (_) {}
+    return Number(n || 0).toLocaleString(undefined, {
+      minimumFractionDigits: d,
+      maximumFractionDigits: d
+    });
+  };
 
   function localDateStamp(date = new Date()) {
     const y = date.getFullYear();
@@ -35,14 +38,24 @@ const LoadSheet = (() => {
       .panel.analysis .checks-footer {
         display: flex; justify-content: flex-start; margin-top: 10px;
       }
-      .ls-open-btn {
+      .panel.analysis .checks-footer .ls-open-btn,
+      #openLoadSheetBtn.ls-open-btn {
         display: inline-flex; align-items: center; gap: 6px;
         padding: 7px 14px; border-radius: 7px;
-        border: 1px solid #0f4c81; background: #0f4c81; color: #ffffff;
+        border: 1px solid #0f4c81;
+        background-color: #0f4c81;
+        background-image: none;
+        color: #ffffff;
         font-family: inherit; font-weight: 600; font-size: 12.5px;
-        cursor: pointer; white-space: nowrap; line-height: 1.2;
+        line-height: 1.2; cursor: pointer; white-space: nowrap;
+        -webkit-appearance: none; appearance: none;
       }
-      .ls-open-btn:hover { background: #0b3961; border-color: #0b3961; }
+      .panel.analysis .checks-footer .ls-open-btn:hover,
+      #openLoadSheetBtn.ls-open-btn:hover {
+        background-color: #0b3961;
+        border-color: #0b3961;
+        color: #ffffff;
+      }
 
       #loadSheetModal[hidden],
       .ls-backdrop[hidden] {
@@ -271,21 +284,26 @@ const LoadSheet = (() => {
     });
   }
 
-  function init({ triggerSelector = '#openLoadSheetBtn', getState } = {}) {
+  function init({ getState } = {}) {
     injectStyles();
     injectModal();
+    if (typeof getState === 'function') {
+      stateGetter = getState;
+    }
     if (initialized) return;
     initialized = true;
 
-    const trigger = document.querySelector(triggerSelector);
-    if (trigger && typeof getState === 'function') {
-      trigger.addEventListener('click', () => {
-        const snapshot = getState();
-        if (snapshot && snapshot.ac && snapshot.loads) {
-          open(snapshot.ac, snapshot.loads);
-        }
-      });
-    }
+    document.addEventListener('click', e => {
+      const btn = e.target.closest('#openLoadSheetBtn, .ls-open-btn, [data-open-load-sheet]');
+      if (!btn) return;
+      e.preventDefault();
+      const snapshot = typeof stateGetter === 'function' ? stateGetter() : null;
+      if (snapshot && snapshot.ac && snapshot.loads) {
+        open(snapshot.ac, snapshot.loads);
+      } else if (typeof AIRCRAFT !== 'undefined' && typeof load === 'function') {
+        open(AIRCRAFT.c150, load(0, 0, 0, 0, 0));
+      }
+    });
   }
 
   function buildSnapshot(ac, loads) {
@@ -396,69 +414,74 @@ const LoadSheet = (() => {
   function open(ac, loads) {
     injectStyles();
     injectModal();
-    lastState = buildSnapshot(ac, loads);
-    lastTimestamp = new Date().toLocaleString();
+    try {
+      lastState = buildSnapshot(ac, loads);
+      lastTimestamp = new Date().toLocaleString();
 
-    const { ac: a, r, isWithinLimits, statusMessage, rows, steps } = lastState;
+      const { ac: a, r, isWithinLimits, statusMessage, rows, steps } = lastState;
 
-    document.getElementById('lsMeta').textContent =
-      `${a.name} (${a.type}) | Datum: STA 0.0 (Fwd Face of Firewall) | Generated: ${lastTimestamp}`;
+      document.getElementById('lsMeta').textContent =
+        `${a.name} (${a.type}) | Datum: STA 0.0 (Fwd Face of Firewall) | Generated: ${lastTimestamp}`;
 
-    const stamp = document.getElementById('lsStamp');
-    stamp.textContent = isWithinLimits ? 'PASS — IN LIMITS' : 'EXCEEDED — OUT OF LIMITS';
-    stamp.className = `ls-stamp ${isWithinLimits ? 'ls-pass' : 'ls-fail'}`;
+      const stamp = document.getElementById('lsStamp');
+      stamp.textContent = isWithinLimits ? 'PASS — IN LIMITS' : 'EXCEEDED — OUT OF LIMITS';
+      stamp.className = `ls-stamp ${isWithinLimits ? 'ls-pass' : 'ls-fail'}`;
 
-    document.getElementById('lsSummary').innerHTML = `
-      <div class="ls-card">
-        <span>Total / Takeoff Weight</span>
-        <strong>${fmtNum(r.weight, 1)} lbs</strong>
-      </div>
-      <div class="ls-card">
-        <span>Max Gross Weight (MTOW)</span>
-        <strong>${fmtNum(a.mtow, 1)} lbs</strong>
-      </div>
-      <div class="ls-card">
-        <span>Calculated CG</span>
-        <strong>${fmtNum(r.cg, 2)} in</strong>
-      </div>
-      <div class="ls-card">
-        <span>CG Envelope (at Wt)</span>
-        <strong>${fmtNum(r.fwd, 2)} – ${fmtNum(a.aftLimit, 2)} in</strong>
-      </div>
-    `;
+      document.getElementById('lsSummary').innerHTML = `
+        <div class="ls-card">
+          <span>Total / Takeoff Weight</span>
+          <strong>${fmtNum(r.weight, 1)} lbs</strong>
+        </div>
+        <div class="ls-card">
+          <span>Max Gross Weight (MTOW)</span>
+          <strong>${fmtNum(a.mtow, 1)} lbs</strong>
+        </div>
+        <div class="ls-card">
+          <span>Calculated CG</span>
+          <strong>${fmtNum(r.cg, 2)} in</strong>
+        </div>
+        <div class="ls-card">
+          <span>CG Envelope (at Wt)</span>
+          <strong>${fmtNum(r.fwd, 2)} – ${fmtNum(a.aftLimit, 2)} in</strong>
+        </div>
+      `;
 
-    document.getElementById('lsRows').innerHTML = rows.map(row => `
-      <tr>
-        <td>${escapeHtml(row.name)}</td>
-        <td class="num">${fmtNum(row.weight, 1)}</td>
-        <td class="num">${fmtNum(row.arm, 2)}</td>
-        <td class="num">${fmtNum(row.moment, 1)}</td>
-        <td class="num formula-col">${escapeHtml(row.calcText)}</td>
-      </tr>
-    `).join('');
+      document.getElementById('lsRows').innerHTML = rows.map(row => `
+        <tr>
+          <td>${escapeHtml(row.name)}</td>
+          <td class="num">${fmtNum(row.weight, 1)}</td>
+          <td class="num">${fmtNum(row.arm, 2)}</td>
+          <td class="num">${fmtNum(row.moment, 1)}</td>
+          <td class="num formula-col">${escapeHtml(row.calcText)}</td>
+        </tr>
+      `).join('');
 
-    document.getElementById('lsFoot').innerHTML = `
-      <tr>
-        <td>TOTAL</td>
-        <td class="num">${fmtNum(r.weight, 1)} lbs</td>
-        <td class="num">CG ${fmtNum(r.cg, 2)} in</td>
-        <td class="num">${fmtNum(r.moment, 1)}</td>
-        <td class="num formula-col">${fmtNum(r.moment, 1)} / ${fmtNum(r.weight, 1)} = ${fmtNum(r.cg, 2)} in</td>
-      </tr>
-    `;
+      document.getElementById('lsFoot').innerHTML = `
+        <tr>
+          <td>TOTAL</td>
+          <td class="num">${fmtNum(r.weight, 1)} lbs</td>
+          <td class="num">CG ${fmtNum(r.cg, 2)} in</td>
+          <td class="num">${fmtNum(r.moment, 1)}</td>
+          <td class="num formula-col">${fmtNum(r.moment, 1)} / ${fmtNum(r.weight, 1)} = ${fmtNum(r.cg, 2)} in</td>
+        </tr>
+      `;
 
-    document.getElementById('lsCalcSteps').innerHTML = steps.map((step, idx) => `
-      <tr>
-        <td class="ls-step-num">${idx + 1}</td>
-        <td class="ls-step-expr"><strong>${escapeHtml(step.label)}:</strong> ${escapeHtml(step.expr)}</td>
-        <td class="ls-step-res">${escapeHtml(step.result)}</td>
-      </tr>
-    `).join('');
+      document.getElementById('lsCalcSteps').innerHTML = steps.map((step, idx) => `
+        <tr>
+          <td class="ls-step-num">${idx + 1}</td>
+          <td class="ls-step-expr"><strong>${escapeHtml(step.label)}:</strong> ${escapeHtml(step.expr)}</td>
+          <td class="ls-step-res">${escapeHtml(step.result)}</td>
+        </tr>
+      `).join('');
 
-    document.getElementById('lsNotes').textContent =
-      `Status Note: ${statusMessage} | Retain load sheet record per AMT 7A-07 practice.`;
+      document.getElementById('lsNotes').textContent =
+        `Status Note: ${statusMessage} | Retain load sheet record per AMT 7A-07 practice.`;
+    } catch (err) {
+      console.error('LoadSheet render error:', err);
+    }
 
-    document.getElementById('loadSheetModal').hidden = false;
+    const modal = document.getElementById('loadSheetModal');
+    if (modal) modal.hidden = false;
   }
 
   function close() {
