@@ -1,7 +1,7 @@
 /* All rendering: SVG side profile, telemetry, manifest and CG chart. */
 const $ = id => document.getElementById(id);
 const fmt = (n, d = 0) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
-const NAVY = '#0F4C81', INK = '#111827', INK2 = '#4B5563', LINE = '#D1D5DB', OK = '#15803D', BAD = '#B91C1C';
+const NAVY = '#0F2FA8', INK = '#0C1536', INK2 = '#46506F', LINE = '#B9C6F0', OK = '#127A3A', BAD = '#C4271C';
 const GROUND = 450;
 const tag = (n, a = {}, inner = '') => `<${n} ${Object.entries(a).map(([k, v]) => `${k}="${v}"`).join(' ')}>${inner}</${n}>`;
 const text = (x, y, s, a = {}) => tag('text', Object.assign({ x, y, 'font-size': 11, fill: INK2, 'text-anchor': 'middle' }, a), s);
@@ -14,7 +14,10 @@ const ICONS = {
   cargo: '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5"/><path d="M12 12v9"/>',
   fuel: '<path d="M12 3s6 6.2 6 10.5A6 6 0 0 1 6 13.5C6 9.2 12 3 12 3z"/>'
 };
-const ICON_OF = { crew: 'crew', pax: 'pax', fwd: 'cargo', aft: 'cargo', fuel: 'fuel' };
+const ICON_OF = {
+  crew: 'crew', pax: 'pax', fwd: 'cargo', aft: 'cargo', fuel: 'fuel',
+  pf: 'pax', pm: 'pax', pa: 'pax', cf: 'cargo', ca: 'cargo', cb: 'cargo'
+};
 const icon = (k, attrs = 'class="ico"') => `<svg ${attrs} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
 
 /* Grow a number box to fit what is typed (monospace, so characters have equal width). */
@@ -22,8 +25,8 @@ const fit = el => { el.style.width = `calc(${Math.min(Math.max(el.value.length, 
 
 const View = {
   map(ac) {
-    const [a, b] = ac.geo.range, s = 940 / (b - a);
-    return { s, X: sta => 30 + (sta - a) * s, Y: h => GROUND - h * s };
+    const [a, b] = ac.geo.range, s = 700 / (b - a);
+    return { s, X: sta => 150 + (sta - a) * s, Y: h => GROUND - h * s };
   },
 
   buildScene(ac) {
@@ -43,17 +46,17 @@ const View = {
     out += tag('rect', { x: 0, y: GROUND, width: 1000, height: 90, fill: '#1E293B' });
     out += tag('rect', { x: 0, y: GROUND, width: 1000, height: 25, fill: '#334155' });
     out += tag('rect', { x: 0, y: GROUND + 25, width: 1000, height: 5, fill: '#4D8B3E' });
-    out += line(0, GROUND + 2, 1000, GROUND + 2, { stroke: '#F8FAFC', 'stroke-width': 1.2, opacity: 0.85 });
-    out += line(0, GROUND + 23.5, 1000, GROUND + 23.5, { stroke: '#F8FAFC', 'stroke-width': 1.2, opacity: 0.85 });
+    out += line(0, GROUND + 2, 1000, GROUND + 2, { stroke: '#F3F6FF', 'stroke-width': 1.2, opacity: 0.85 });
+    out += line(0, GROUND + 23.5, 1000, GROUND + 23.5, { stroke: '#F3F6FF', 'stroke-width': 1.2, opacity: 0.85 });
 
     // Runway threshold piano keys & dashed centerline
     for (let k = 0; k < 4; k++) {
       const ky = GROUND + 5 + k * 4.5;
-      out += tag('rect', { x: 10, y: ky, width: 14, height: 2.2, fill: '#F8FAFC', opacity: 0.8 });
-      out += tag('rect', { x: 976, y: ky, width: 14, height: 2.2, fill: '#F8FAFC', opacity: 0.8 });
+      out += tag('rect', { x: 10, y: ky, width: 14, height: 2.2, fill: '#F3F6FF', opacity: 0.8 });
+      out += tag('rect', { x: 976, y: ky, width: 14, height: 2.2, fill: '#F3F6FF', opacity: 0.8 });
     }
     for (let cx = 44; cx <= 940; cx += 48) {
-      out += tag('rect', { x: cx, y: GROUND + 12, width: 22, height: 2, fill: '#F8FAFC', opacity: 0.65 });
+      out += tag('rect', { x: cx, y: GROUND + 12, width: 22, height: 2, fill: '#F3F6FF', opacity: 0.65 });
     }
 
     // Elevated runway edge lights mounted above the runway surface
@@ -67,7 +70,7 @@ const View = {
     out += text(990, GROUND - 10, 'RUNWAY / HORIZON REF', { 'text-anchor': 'end', fill: INK, 'font-weight': 600 });
     out += line(X(0), 8, X(0), 505, { stroke: NAVY, 'stroke-width': 1.5, 'stroke-dasharray': '7 4' });
     out += text(X(0) - 6, 18, 'DATUM STA 0.0', { fill: INK, 'text-anchor': 'end', 'font-weight': 600 });
-    out += line(30, 505, 970, 505, { stroke: '#fff' });
+    out += line(X(g.range[0]), 505, X(g.range[1]), 505, { stroke: '#fff' });
     for (let v = Math.ceil(g.range[0] / g.tick) * g.tick; v <= g.range[1]; v += g.tick)
       out += line(X(v), 500, X(v), 510, { stroke: '#fff' }) + text(X(v), 523, v, { class: 'num', fill: '#fff' });
     out += text(700, 537, 'FUSELAGE STATION (in)', { fill: '#fff' });
@@ -81,12 +84,8 @@ const View = {
       const isCrew = z.id === 'crew', isFuel = z.id === 'fuel';
       const [dyLbl, dyArm, dyWt] = isCrew ? [21, 31, 42] : isFuel ? [22, 34, 47] : [26, 41, 57];
       const ty = isCrew ? y + 3 : isFuel ? y + 3 : Math.max(y + 4, Math.min(y + (H - dyWt) / 2, ay - dyWt - 11));
-      zones += tag('g', { class: 'zone', 'data-zone': z.id, tabindex: 0, role: 'button' },
-        tag('rect', { x, y, width: W, height: H, rx: 4 }) +
-        icon(ICON_OF[z.id], `x="${cx - 7}" y="${ty}" width="14" height="14" style="color:${NAVY}"`) +
-        text(cx, ty + dyLbl, g.labels[z.id], { fill: INK, 'font-weight': 600, 'font-size': small ? 9 : 10 }) +
-        text(cx, ty + dyArm, `ARM ${fmt(ac.arms[z.id], 1)} in`, { class: 'num', 'font-size': small ? 8.5 : 9, fill: INK2 }) +
-        text(cx, ty + dyWt, '', { class: 'num zw', fill: NAVY, 'font-size': 11.5, 'font-weight': 700 }));
+      zones += ZoneBox.svg({ cls: 'zone', attrs: { 'data-zone': z.id, tabindex: 0, role: 'button' }, x, y, w: W, h: H, icon: ICON_OF[z.id], label: g.labels[z.id],
+        arm: `ARM ${fmt(ac.arms[z.id], 1)} in`, wt: '', wtCls: 'num zw', ty, dy: [dyLbl, dyArm, dyWt], small });
       if (!isFuel) ticks += tag('circle', { cx: X(ac.arms[z.id]), cy: ay, r: 3, fill: NAVY, stroke: '#fff', 'pointer-events': 'none' });
     });
 
@@ -108,18 +107,17 @@ const View = {
   },
 
   /* Each block carries the weight typed in its own box; its button shows it. */
-  blockWeight(i) { return parseFloat(document.querySelector(`[data-bw="${i}"]`).value); },
+  blockWeight(i) { return SimUI.inLb(parseFloat(document.querySelector(`[data-bw="${i}"]`).value)); },   // always pounds
   blockLabels(ac) {
     document.querySelectorAll('[data-block]').forEach(b => {
-      const w = this.blockWeight(+b.dataset.block);
-      b.querySelector('.bl').textContent = ac.blocks[+b.dataset.block][1] + (w > 0 ? ` +${fmt(w, w % 1 ? 1 : 0)} lbs` : '');
+      const w = parseFloat(document.querySelector(`[data-bw="${b.dataset.block}"]`).value);
+      b.querySelector('.bl').textContent = ac.blocks[+b.dataset.block][1] + (w > 0 ? ` +${fmt(w, w % 1 ? 1 : 0)} ${SimUI.wu()}` : '');
     });
   },
 
   buildPanels(ac) {
     $('activeName').textContent = `${ac.name} (${ac.type})`;
-    $('tray').innerHTML = ac.blocks.map((b, i) => `<div class="blkgrp"><button type="button" data-block="${i}" aria-pressed="false">${icon(b[0])}<span class="bl">${b[1]}</span></button>` +
-      `<input type="number" min="0" step="any" inputmode="decimal" data-bw="${i}" placeholder="lbs" aria-label="${b[1]} block weight in pounds"></div>`).join('');
+    $('tray').innerHTML = ZoneBox.tray(ac.blocks.map(b => [b[0], b[1], SimUI.wu()]), { btn: 'data-block', box: 'data-bw' }, SimUI.wu(), b => 'weight in ' + (SimUI.isMetric() ? 'kilograms' : 'pounds'));
     View.blockLabels(ac);
     const SMAX = Object.assign({ crew: 300, pax: 300, fwd: 200, aft: 200, fuel: ac.placard.fuel }, ac.sliderMax);
     $('rows').innerHTML = ZONES.map(z => `<tr data-zone="${z.id}"><td><b class="zn">${icon(ICON_OF[z.id])}${z.name}</b><small>${ac.notes[z.id]}${z.id === 'fuel' ? '. <span id="gal"></span>' : ''}</small></td><td class="num">${fmt(ac.arms[z.id], 1)}</td>
@@ -163,27 +161,27 @@ const View = {
     const hyp = Math.abs(ac.bew - 1125) > 1e-9;
     if ($('analysisMode')) $('analysisMode').textContent = hyp ? 'Hypothetical BEW Shift (Test 4)' : '1977 Cessna 150M POH Standard';
     const frac = v => Math.abs(v - Math.round(v)) > 1e-6, anyFrac = r.items.some(i => frac(i.weight) || frac(i.moment));
-    const d = anyFrac ? 1 : 0, f = v => fmt(v, d);
+    const d = anyFrac ? 1 : 0, f = v => fmt(v, d), Wx = (lb, dm = 0, di = 0) => SimUI.Wl(lb, SimUI.isMetric() ? dm : di, SimUI.isMetric() ? di : dm);
     const NAMES = { crew: 'Crew', pax: 'Passenger (PAX)', fwd: 'Forward Cargo', aft: 'Aft Cargo', fuel: 'Fuel' };
     const bewMoment = ac.bew * ac.bewCg;
     const cgBad = r.cgState !== 'ok', wBad = r.overweight;
 
     if ($('stats')) {
       $('stats').innerHTML =
-        `<div class="stat${wBad ? ' bad' : ''}"><span class="k">Total Weight</span><b>${f(r.weight)}<small>lbs</small></b><span class="eq">MTOW ${fmt(ac.mtow)} lbs</span></div>` +
+        `<div class="stat${wBad ? ' bad' : ''}"><span class="k">Total Weight</span><b>${Wx(r.weight, 0, d).n}<small>${SimUI.wu()}</small></b><span class="eq">MTOW ${Wx(ac.mtow).main} &middot; ${Wx(r.weight, 0, d).alt} total</span></div>` +
         `<div class="stat"><span class="k">Total Moment</span><b>${f(r.moment)}<small>lb&middot;in</small></b><span class="eq">Sum of Weight &times; Arm</span></div>` +
-        `<div class="stat${cgBad ? ' bad' : ' ok'}"><span class="k">Center of Gravity</span><b>${fmt(r.cg, 2)}<small>in</small></b><span class="eq">${f(r.moment)} &divide; ${f(r.weight)}</span></div>` +
-        `<div class="stat${wBad ? ' bad' : ''}"><span class="k">Useful Load Remaining</span><b>${f(r.available)}<small>lbs</small></b><span class="eq">${fmt(ac.mtow)} &minus; ${f(r.weight)} lbs</span></div>`;
+        `<div class="stat${cgBad ? ' bad' : ' ok'}"><span class="k">Center of Gravity</span><b>${fmt(r.cg, 2)}<small>in</small></b><span class="eq">${f(r.moment)} &divide; ${f(r.weight)} &middot; ${fmt(r.cg / 57.6 * 100, 1)}% MAC</span></div>` +
+        `<div class="stat${wBad ? ' bad' : ''}"><span class="k">Useful Load Remaining</span><b>${Wx(r.available, 0, d).n}<small>${SimUI.wu()}</small></b><span class="eq">${Wx(ac.mtow).main} &minus; ${Wx(r.weight, 0, d).main} &middot; ${Wx(r.available, 0, d).alt}</span></div>`;
     }
 
-    const line1 = (label, w, arm, m, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th><td>${f(w)}</td><td>${fmt(arm, 2)}</td><td>${f(m)}</td></tr>`;
+    const line1 = (label, w, arm, m, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th><td>${Wx(w, 1, d).n}<small class="alt">${Wx(w, 1, d).alt}</small></td><td>${fmt(arm, 2)}</td><td>${f(m)}</td></tr>`;
     const body = line1(hyp ? 'Basic Empty Wt (Hypothetical)' : 'Basic Empty Weight', ac.bew, ac.bewCg, bewMoment, 'bew') +
       r.items.map(i => line1(NAMES[i.id], i.weight, ac.arms[i.id], i.moment, i.weight > 0 ? 'active-row' : 'zero')).join('');
     $('telemetry').innerHTML =
       `<div class="wb-wrap"><table class="wb">
-        <thead><tr><th scope="col">Item</th><th scope="col">Weight<small>lbs</small></th><th scope="col">Arm<small>in</small></th><th scope="col">Moment<small>lb&middot;in</small></th></tr></thead>
+        <thead><tr><th scope="col">Item</th><th scope="col">Weight<small>${SimUI.wu()}</small></th><th scope="col">Arm<small>in</small></th><th scope="col">Moment<small>lb&middot;in</small></th></tr></thead>
         <tbody>${body}</tbody>
-        <tfoot><tr class="${wBad ? 'bad' : ''}"><th scope="row">TOTAL</th><td>${f(r.weight)}</td><td>${fmt(r.cg, 2)}</td><td>${f(r.moment)}</td></tr></tfoot>
+        <tfoot><tr class="${wBad ? 'bad' : ''}"><th scope="row">TOTAL</th><td>${Wx(r.weight, 1, d).n}<small class="alt">${Wx(r.weight, 1, d).alt}</small></td><td>${fmt(r.cg, 2)}</td><td>${f(r.moment)}</td></tr></tfoot>
       </table></div>${hyp ? '<p class="note">Test 4 uses a hypothetical Basic Empty Weight (1,150 lbs @ 30.00 in), not Cessna 150M handbook data.</p>' : ''}`;
 
     const badge = (cls, txt) => `<span class="chk-badge ${cls}">${txt}</span>`;
@@ -193,7 +191,7 @@ const View = {
         ? `Forward of limit by ${fmt(r.fwd - r.cg, 2)} in`
         : `Aft of limit by ${fmt(r.cg - ac.aftLimit, 2)} in`;
     const placardSpecs = ac.placard
-      ? `Area 1 &le; ${ac.placard.fwd}, Area 2 &le; ${ac.placard.aft}, Combined &le; ${ac.placard.combined}, Fuel &le; ${ac.placard.fuel} lbs`
+      ? `Area 1 &le; ${Wx(ac.placard.fwd).main}, Area 2 &le; ${Wx(ac.placard.aft).main}, Combined &le; ${Wx(ac.placard.combined).main}, Fuel &le; ${Wx(ac.placard.fuel).main}`
       : 'No station placard limits';
     const pCls = p.strike ? 'bad' : (r.cgState === 'fwd' || r.cgState === 'aft') ? 'warn' : 'ok';
     const pBadge = p.strike ? 'CRITICAL' : (r.cgState === 'fwd' || r.cgState === 'aft') ? 'CAUTION' : 'PASS';
@@ -207,7 +205,7 @@ const View = {
 
     if ($('limits')) {
       $('limits').innerHTML =
-        `<div class="chk ${wBad ? 'bad' : 'ok'}"><div class="chk-top"><span class="k">Max Take-Off Weight</span>${badge(wBad ? 'bad' : 'ok', wBad ? 'EXCEEDED' : 'PASS')}</div><b>${f(r.weight)} / ${fmt(ac.mtow)} lbs</b><span class="eq">${wBad ? `Over MTOW by ${f(r.weight - ac.mtow)} lbs` : `${f(r.available)} lbs useful load remaining`}</span></div>` +
+        `<div class="chk ${wBad ? 'bad' : 'ok'}"><div class="chk-top"><span class="k">Max Take-Off Weight</span>${badge(wBad ? 'bad' : 'ok', wBad ? 'EXCEEDED' : 'PASS')}</div><b>${Wx(r.weight, 0, d).main} / ${Wx(ac.mtow).main}</b><span class="eq">${wBad ? `Over MTOW by ${Wx(r.weight - ac.mtow, 0, d).main} (${Wx(r.weight - ac.mtow, 0, d).alt})` : `${Wx(r.available, 0, d).main} (${Wx(r.available, 0, d).alt}) useful load remaining`}</span></div>` +
         `<div class="chk ${cgBad ? 'bad' : 'ok'}"><div class="chk-top"><span class="k">CG Envelope Range</span>${badge(cgBad ? 'bad' : 'ok', cgBad ? 'EXCEEDED' : 'PASS')}</div><b>${fmt(r.fwd, 2)} &le; ${fmt(r.cg, 2)} &le; ${fmt(ac.aftLimit, 2)} in</b><span class="eq">${cgNote}</span></div>` +
         `<div class="chk ${over.length ? 'bad' : 'ok'}"><div class="chk-top"><span class="k">Station Placard Limits</span>${badge(over.length ? 'bad' : 'ok', over.length ? 'EXCEEDED' : 'PASS')}</div><b>${over.length ? `Exceeded: ${over.join(', ')}` : 'Within All Placards'}</b><span class="eq">${placardSpecs}</span></div>` +
         `<div class="chk ${pCls}"><div class="chk-top"><span class="k">Ground Pitch Attitude</span>${badge(pCls, pBadge)}</div><b>${p.deg >= 0 ? '+' : '&minus;'}${Math.abs(p.deg).toFixed(1)}&deg; (${att})</b><span class="eq">${pNote}</span></div>`;
@@ -215,7 +213,7 @@ const View = {
 
     r.items.forEach(i => {
       const input = document.querySelector(`[data-input="${i.id}"]`);
-      if (input !== document.activeElement) input.value = +i.weight.toFixed(1);
+      if (input !== document.activeElement) input.value = +SimUI.outLb(i.weight).toFixed(1);
       const sl = document.querySelector(`[data-slider="${i.id}"]`);
       sl.value = i.weight;
       sl.style.setProperty('--pct', `${Math.min(100, i.weight / +sl.max * 100)}%`);
@@ -223,10 +221,10 @@ const View = {
       document.querySelector(`[data-moment="${i.id}"]`).textContent = fmt(i.moment);
       const z = document.querySelector(`.zone[data-zone="${i.id}"]`);
       z.classList.toggle('loaded', i.weight > 0);
-      z.querySelector('.zw').textContent = `${fmt(i.weight)} lbs`;
+      z.querySelector('.zw').textContent = SimUI.Wl(i.weight).main;
       z.setAttribute('aria-label', `${i.id} zone, ${fmt(i.weight)} pounds`);
     });
-    $('totals').innerHTML = `<tr><td><b>Total (incl. BEW)</b><small>Includes ${fmt(ac.bew)} lbs Basic Empty Weight (empty aircraft)</small></td><td></td><td class="tot-wt"><span class="tot-lbl">Total Weight:</span> ${fmt(r.weight)} lbs</td><td class="num"><span class="tot-lbl">Total Moment:</span> ${fmt(r.moment)}</td></tr>`;
+    $('totals').innerHTML = `<tr><td><b>Total (incl. BEW)</b><small>Includes ${Wx(ac.bew).main} Basic Empty Weight (empty aircraft)</small></td><td></td><td class="tot-wt"><span class="tot-lbl">Total Weight:</span> ${Wx(r.weight, 0, d).main} <small class="alt">${Wx(r.weight, 0, d).alt}</small></td><td class="num"><span class="tot-lbl">Total Moment:</span> ${fmt(r.moment)}</td></tr>`;
     $('gal').textContent = `Now ${fmt(loads.fuel / 6, 1)} gal at 6 lbs/gal.`;
     this.chart(ac, r);
     if (typeof View3D !== 'undefined') View3D.update(ac, loads);
@@ -244,21 +242,21 @@ const View = {
     const L = 64, R = 498, T = 28, B = 374;
     const X = v => L + (v - x0) / (x1 - x0) * (R - L);
     const Y = v => B - (v - y0) / (y1 - y0) * (B - T);
-    let o = tag('rect', { x: L, y: T, width: R - L, height: B - T, fill: '#FAFBFC', stroke: '#CBD5E1' });
+    let o = tag('rect', { x: L, y: T, width: R - L, height: B - T, fill: '#FAFBFC', stroke: '#B9C6F0' });
 
     for (let cx = x0; cx <= x1 + 1e-6; cx += xStep) {
       const px = X(cx);
-      if (cx > x0 && cx < x1) o += line(px, T, px, B, { stroke: '#E2E8F0', 'stroke-dasharray': '3 3' });
-      o += line(px, B, px, B + 5, { stroke: '#94A3B8' }) + text(px, B + 19, fmt(cx, 0), { class: 'num', fill: INK2 });
+      if (cx > x0 && cx < x1) o += line(px, T, px, B, { stroke: '#DCE4FA', 'stroke-dasharray': '3 3' });
+      o += line(px, B, px, B + 5, { stroke: '#6F7FB5' }) + text(px, B + 19, fmt(cx, 0), { class: 'num', fill: INK2 });
     }
     for (let wy = y0; wy <= y1 + 1e-6; wy += yStep) {
       const py = Y(wy);
-      if (wy > y0 && wy < y1) o += line(L, py, R, py, { stroke: '#E2E8F0', 'stroke-dasharray': '3 3' });
-      o += line(L - 5, py, L, py, { stroke: '#94A3B8' }) + text(L - 9, py + 4, fmt(wy), { class: 'num', 'text-anchor': 'end', fill: INK2 });
+      if (wy > y0 && wy < y1) o += line(L, py, R, py, { stroke: '#DCE4FA', 'stroke-dasharray': '3 3' });
+      o += line(L - 5, py, L, py, { stroke: '#6F7FB5' }) + text(L - 9, py + 4, fmt(wy), { class: 'num', 'text-anchor': 'end', fill: INK2 });
     }
 
     const env = [[ac.fwdLimit, ac.bew], ...(ac.fwdPoints ? ac.fwdPoints.map(([w, c]) => [c, w]) : [[ac.fwdLimit, ac.mtow]]), [ac.aftLimit, ac.mtow], [ac.aftLimit, ac.bew]];
-    o += tag('polygon', { points: env.map(q => `${X(q[0])},${Y(q[1])}`).join(' '), fill: '#DCFCE7', 'fill-opacity': .65, stroke: OK, 'stroke-width': 1.75 });
+    o += tag('polygon', { points: env.map(q => `${X(q[0])},${Y(q[1])}`).join(' '), fill: '#DDF3E4', 'fill-opacity': .65, stroke: OK, 'stroke-width': 1.75 });
     o += text((X(top) + X(ac.aftLimit)) / 2, Y(ac.mtow) - 8, `MTOW ${fmt(ac.mtow)} lbs`, { fill: OK, 'font-weight': 600 });
     o += text(X(ac.fwdLimit) - 7, Y((ac.bew + (ac.fwdPoints ? ac.fwdPoints[0][0] : ac.mtow)) / 2) + 4, `FWD ${ac.fwdLimit}`, { fill: OK, 'text-anchor': 'end', 'font-weight': 600 });
     o += text(X(ac.aftLimit) + 7, Y((ac.bew + ac.mtow) / 2) + 4, `AFT ${ac.aftLimit}`, { fill: OK, 'text-anchor': 'start', 'font-weight': 600 });
