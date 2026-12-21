@@ -64,6 +64,19 @@ const SimUI = {
     const items = e.bad.concat(e.warn);
     g('vlist').innerHTML = items.length ? items.map(t => `<li>${t}</li>`).join('') : `<li>${okLine}</li>`;
   },
+  /* End-of-run banner drawn inside the 2D picture (1000 x 540 units). cls: ok | warn | bad. Returns SVG markup. */
+  endBanner(cls, badge, head) {
+    const col = { ok: '#1FA45A', warn: '#E0A21A', bad: '#C23A2E' }[cls] || '#1FA45A', W = 520, X = 240, Y = 26, H = 68;
+    const title = cls === 'ok' && /NORMAL/.test(badge) ? 'TAKEOFF SUCCESSFUL' : cls === 'warn' && /AIRBORNE|MARGINAL/.test(badge) ? 'AIRBORNE WITH WARNINGS' : badge;
+    const ico = cls === 'ok' ? '<path d="M-9 1 L-3 8 L10 -8" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+      : cls === 'warn' ? '<path d="M0 -10 V3 M0 9 V10" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>'
+      : '<path d="M-8 -8 L8 8 M8 -8 L-8 8" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>';
+    const clip = t => t.length > 70 ? t.slice(0, 68) + '\u2026' : t;
+    return `<g class="end-banner" role="status"><rect x="${X}" y="${Y}" width="${W}" height="${H}" rx="8" fill="#0F172A" fill-opacity=".92" stroke="${col}" stroke-width="2"/>` +
+      `<rect x="${X}" y="${Y}" width="8" height="${H}" rx="3" fill="${col}"/><circle cx="${X + 44}" cy="${Y + H / 2}" r="19" fill="${col}"/><g transform="translate(${X + 44} ${Y + H / 2})">${ico}</g>` +
+      `<text x="${X + 76}" y="${Y + 30}" font-family="Archivo, Segoe UI, sans-serif" font-weight="800" font-size="19" letter-spacing="1.5" fill="#fff">${title}</text>` +
+      `<text x="${X + 76}" y="${Y + 52}" font-family="Segoe UI, sans-serif" font-size="13" fill="#CBD5E1">${clip(head).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></g>`;
+  },
   /* Plays recorded frames. o: { frames, speed, draw(fr), hud(fr), done(lastFrame), alive() }. */
   loop(o) {
     const F = o.frames, lerp = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, v: a.v + (b.v - a.v) * k, h: a.h + (b.h - a.h) * k, pitch: a.pitch + (b.pitch - a.pitch) * k, phase: a.phase, tail: a.tail, t: a.t });

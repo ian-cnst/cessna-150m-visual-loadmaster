@@ -16,7 +16,7 @@
       gear: { wr: .7, axles: 3, sp: 1.5, nose: 0, noseArm: 6.5, nr: .55 },
       win: { w: .31, h: .42, s: .64, y: .08, from: .255, to: .845 }, rows: 1,
       doors: [.135, .265, .435, .575, .765, .88], doorH: .31, doorW: .175,
-      cockpit: .945, wide: true, fairing: true
+      cockpit: .965, wide: true, fairing: true
     },
     a380: {
       D: 8.0, bel: 2.85, noseTip: -.135, noseStart: .86, noseK: .38, tailTop: .22, tailBot: .30,
@@ -32,7 +32,7 @@
       row2: { y: .25, from: .24, to: .785 },
       doors: [.125, .215, .36, .495, .615, .745, .845], doorH: .26, doorW: .145,
       doors2: [.215, .36, .495, .615, .745],
-      cockpit: .918, wide: true, fairing: true, deck2: true
+      cockpit: .968, wide: true, fairing: true, deck2: true
     },
     a320: {
       D: 4.14, bel: 1.9, noseTip: -.08, noseStart: .91, noseK: .32, tailTop: .26, tailBot: .30,
@@ -43,7 +43,7 @@
       gear: { wr: .5, axles: 1, sp: 0, nose: 0, noseArm: 4.4, nr: .4 },
       win: { w: .25, h: .34, s: .54, y: .11, from: .305, to: .79 }, rows: 1,
       doors: [.272, .835], exits: [.495, .528], doorH: .38, doorW: .2,
-      cockpit: .948, fairing: true
+      cockpit: .960, fairing: true
     },
     atr72: {
       D: 2.87, bel: 1.58, noseTip: -.06, noseStart: .915, noseK: .31, tailTop: .30, tailBot: .35,
@@ -54,7 +54,7 @@
       gear: { wr: .45, axles: 1, sp: 0, nose: 0, noseArm: 3.1, nr: .3, sponson: true },
       win: { w: .22, h: .31, s: .51, y: .15, from: .31, to: .76 }, rows: 1,
       doors: [.275, .795], doorH: .42, doorW: .21,
-      cockpit: .948
+      cockpit: .928
     },
     c150: {
       D: 1.18, bel: 0.62, noseTip: -.06, noseStart: .86, noseK: .18, tailTop: .25, tailBot: .25,
@@ -65,9 +65,117 @@
       gear: { wr: .22, axles: 1, sp: 0, nose: 0, noseArm: 1.35, nr: .2, sponson: false },
       win: { w: .18, h: .24, s: .44, y: .12, from: .46, to: .70 }, rows: 1,
       doors: [.58], doorH: .48, doorW: .34,
-      cockpit: .78, ga: true
+      cockpit: .76, ga: true
     }
   };
+
+  /* Normalized cockpit glazing polygons [u = x/L, v = (y - hc)/D] ordered TL, TR, BR, BL.
+     Calibrated snugly inside each airframe's nose Bezier curve with realistic brow margin. */
+  const COCKPIT_PANES = {
+    b777: [
+      [[.9672, .336], [.9756, .324], [.9878, .212], [.9726, .204]], // Front windshield
+      [[.9556, .339], [.9650, .336], [.9702, .204], [.9566, .204]], // Sliding side window
+      [[.9442, .326], [.9534, .339], [.9544, .208], [.9488, .236]]  // Aft swept window
+    ],
+    a380: [
+      [[.9708, .191], [.9806, .183], [.9922, .082], [.9764, .072]], // Front windshield
+      [[.9584, .193], [.9688, .191], [.9744, .072], [.9592, .072]], // Sliding side window
+      [[.9482, .188], [.9564, .193], [.9572, .074], [.9496, .088]]  // Aft faceted window
+    ],
+    a320: [
+      [[.9646, .346], [.9752, .330], [.9868, .214], [.9690, .188]], // Front windshield
+      [[.9502, .348], [.9618, .346], [.9662, .188], [.9506, .188]], // Sliding side window
+      [[.9376, .336], [.9474, .348], [.9480, .192], [.9386, .216]]  // Aft chamfered window
+    ],
+    atr72: [
+      [[.9268, .370], [.9404, .354], [.9642, .206], [.9396, .188]], // Steep raked windshield
+      [[.9086, .374], [.9236, .370], [.9362, .188], [.9102, .186]], // Side window
+      [[.8952, .360], [.9054, .374], [.9070, .186], [.8972, .206]]  // Aft side window
+    ],
+    c150: [
+      [[.460, .360], [.556, .390], [.552, .130], [.440, .160]],     // Omni-Vision rear window
+      [[.574, .395], [.706, .395], [.692, .100], [.570, .120]],     // Door window
+      [[.722, .395], [.790, .388], [.838, .135], [.708, .100]]      // Raked windshield
+    ]
+  };
+
+  function roundedPoly(pts, r) {
+    const n = pts.length;
+    let d = '';
+    for (let i = 0; i < n; i++) {
+      const prev = pts[(i - 1 + n) % n];
+      const curr = pts[i];
+      const next = pts[(i + 1) % n];
+      const v1x = prev[0] - curr[0], v1y = prev[1] - curr[1];
+      const v2x = next[0] - curr[0], v2y = next[1] - curr[1];
+      const l1 = Math.hypot(v1x, v1y) || 1;
+      const l2 = Math.hypot(v2x, v2y) || 1;
+      const rad = Math.min(r, l1 * 0.35, l2 * 0.35);
+      const p1x = curr[0] + (v1x / l1) * rad, p1y = curr[1] + (v1y / l1) * rad;
+      const p2x = curr[0] + (v2x / l2) * rad, p2y = curr[1] + (v2y / l2) * rad;
+      d += (i === 0 ? `M${P(p1x, p1y)} ` : `L${P(p1x, p1y)} `) + `Q${P(curr[0], curr[1])} ${P(p2x, p2y)} `;
+    }
+    return d + 'Z';
+  }
+
+  function buildCockpit(panes, L, D, hc, id, r, sw, withWiper = true) {
+    const worldPanes = panes.map(poly => poly.map(([u, v]) => [u * L, hc + v * D]));
+    const paths = worldPanes.map(poly => roundedPoly(poly, r));
+
+    let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+    worldPanes.forEach(poly => poly.forEach(([x, y]) => {
+      if (x < xMin) xMin = x;
+      if (x > xMax) xMax = x;
+      if (y < yMin) yMin = y;
+      if (y > yMax) yMax = y;
+    }));
+    const hSpan = yMax - yMin || D * 0.1;
+    const wSpan = xMax - xMin || D * 0.2;
+
+    const defs =
+      `<linearGradient id="${id('cg')}" x1="0" y1="0" x2="0" y2="1">` +
+      `<stop offset="0" stop-color="#0B1322"/>` +
+      `<stop offset=".40" stop-color="#1B2C47"/>` +
+      `<stop offset=".75" stop-color="#2E4568"/>` +
+      `<stop offset="1" stop-color="#141F32"/></linearGradient>` +
+      `<linearGradient id="${id('cr')}" x1="0" y1="0" x2=".25" y2="1">` +
+      `<stop offset="0" stop-color="#E4F1FF" stop-opacity=".30"/>` +
+      `<stop offset=".55" stop-color="#A8C8EE" stop-opacity=".10"/>` +
+      `<stop offset="1" stop-color="#A8C8EE" stop-opacity="0"/></linearGradient>` +
+      `<clipPath id="${id('ckc')}">${paths.map(d => `<path d="${d}"/>`).join('')}</clipPath>`;
+
+    const bezels = paths.map(d =>
+      `<path d="${d}" fill="none" stroke="#4D586B" stroke-width="${f2(sw * 1.8)}" stroke-linejoin="round" opacity=".36"/>`
+    ).join('');
+    const glass = paths.map(d =>
+      `<path d="${d}" fill="url(#${id('cg')})"/>`
+    ).join('');
+
+    const sheenYTop = yMax;
+    const sheenYBot = yMax - hSpan * 0.44;
+    const sheen =
+      `<rect x="${f2(xMin - 0.1)}" y="${f2(-sheenYTop)}" width="${f2(wSpan + 0.2)}" height="${f2(sheenYTop - sheenYBot)}" fill="url(#${id('cr')})"/>` +
+      `<path d="M${P(xMin + wSpan * 0.18, yMin)} L${P(xMin + wSpan * 0.42, yMax)} L${P(xMin + wSpan * 0.56, yMax)} L${P(xMin + wSpan * 0.30, yMin)} Z" fill="#FFFFFF" opacity=".09"/>` +
+      `<rect x="${f2(xMin - 0.1)}" y="${f2(-(yMin + hSpan * 0.18))}" width="${f2(wSpan + 0.2)}" height="${f2(hSpan * 0.22)}" fill="#070D17" opacity=".28"/>`;
+
+    const seals = paths.map(d =>
+      `<path d="${d}" fill="none" stroke="#0C1320" stroke-width="${f2(sw)}" stroke-linejoin="round"/>`
+    ).join('');
+
+    let wiper = '';
+    if (withWiper && worldPanes[0].length >= 4) {
+      const [v0, v1, v2, v3] = worldPanes[0];
+      const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      const bx = mix(v3, v2, 0.34);
+      const tx = mix(mix(v3, v2, 0.64), mix(v0, v1, 0.68), 0.38);
+      wiper = `<line x1="${f2(bx[0])}" y1="${f2(-bx[1])}" x2="${f2(tx[0])}" y2="${f2(-tx[1])}" stroke="#0A0F18" stroke-width="${f2(sw * 0.72)}" stroke-linecap="round" opacity=".82"/>`;
+    }
+
+    return {
+      defs,
+      html: `${bezels}${glass}<g clip-path="url(#${id('ckc')})">${sheen}</g>${seals}${wiper}`
+    };
+  }
 
   function buildCessna150(a, uid) {
     const C = CFG.c150;
@@ -113,13 +221,13 @@
       `<path d="M${P(.98 * L, hc + .22)} C${P(1.035 * L, hc + .12)} ${P(1.035 * L, hc - .12)} ${P(.98 * L, hc - .22)} Z" fill="${accent}" stroke="#3B4352" stroke-width=".03"/>` +
       `<ellipse cx="${f2(1.00 * L)}" cy="${f2(-hc)}" rx=".04" ry=".95" fill="#1E2430" opacity=".28"/>`;
 
-    const cabinWin =
-      `<path d="M${P(.52 * L, hc + .26 * D)} L${P(.75 * L, hc + .28 * D)} L${P(.71 * L, hc + .02 * D)} L${P(.50 * L, hc + .02 * D)} Z" fill="#233148" stroke="#677182" stroke-width=".035"/>` +
-      `<line x1="${f2(.63 * L)}" y1="${f2(-(hc + .27 * D))}" x2="${f2(.61 * L)}" y2="${f2(-(hc + .02 * D))}" stroke="#E5E9F0" stroke-width=".03"/>`;
+    const cockpitObj = buildCockpit(COCKPIT_PANES.c150, L, D, hc, id, 0.04, 0.024, false);
 
     const stripe =
       `<path d="M${P(.04 * L, yTail + .02)} C${P(.34 * L, bel + .08)} ${P(.68 * L, bel + .14)} ${P(.97 * L, hc - .08 * D)} ` +
       `L${P(.97 * L, hc - .18 * D)} C${P(.68 * L, bel + .02)} ${P(.34 * L, bel - .04)} ${P(.04 * L, yTail - .08)} Z" fill="${accent}" opacity=".88"/>`;
+
+    const tailLight = `<circle cx="${f2(-0.01)}" cy="${f2(-((yTop + yTail) / 2))}" r=".03" fill="#F2F7FF" stroke="#677182" stroke-width=".015"/>`;
 
     const gear =
       `<path d="M${P(pivot, bel + .12)} C${P(pivot - .14, bel - .18)} ${P(pivot - .18, .34)} ${P(pivot - .06, .22)} Z" fill="#8D96A6" stroke="#4D5563" stroke-width=".03"/>` +
@@ -132,16 +240,17 @@
       '<defs>' +
       `<linearGradient id="${id('bg')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D4DBE5"/></linearGradient>` +
       `<linearGradient id="${id('wg')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7F9FC"/><stop offset="1" stop-color="#B8C1CF"/></linearGradient>` +
-      `<clipPath id="${id('cp')}"><path d="${fus}"/></clipPath></defs>`;
+      `<clipPath id="${id('cp')}"><path d="${fus}"/></clipPath>${cockpitObj.defs}</defs>`;
 
     const svg =
       defs +
       gear +
       stab +
+      tailLight +
       `<path d="${finD}" fill="url(#${id('wg')})" stroke="#677182" stroke-width=".05"/>` +
       `<path d="${fus}" fill="url(#${id('bg')})" stroke="#677182" stroke-width=".055"/>` +
       `<g clip-path="url(#${id('cp')})">${stripe}</g>` +
-      cabinWin +
+      cockpitObj.html +
       wing +
       spinner;
 
@@ -409,9 +518,62 @@
         `<path d="M${P(sx0, stabY)} L${P(sx0 - ssh, stabY + S_.rise)}" stroke="#FFFFFF" stroke-width=".11" opacity=".8" fill="none"/>` +
         `<path d="M${P(sx0 - S_.cR * .78, stabY - .08)} L${P(sx0 - ssh - S_.cT * .72, stabY + S_.rise)}" stroke="#596270" stroke-width=".05" opacity=".55" fill="none"/>`;
 
-    const apu =
-      `<path d="M${P(0, yTop - .02)} L${P(-.009 * L, yTop - .06 * D)} L${P(-.009 * L, yTail + .04 * D)} L${P(0, yTail + .02)} Z" fill="#5A6372"/>` +
-      `<ellipse cx="${f2(-.009 * L)}" cy="${f2(-((yTop + yTail) / 2))}" rx=".09" ry="${f2(Math.max(.1, (yTop - yTail) * .28))}" fill="#2B313C"/>`;
+    /* Airframe-accurate tailcones & APU exhaust thrusters */
+    const tH = Math.max(.26, yTop - yTail);
+    const tYm = (yTop + yTail) / 2;
+    const tX0 = .003 * L;
+    let apu;
+    if (isEmirates) {
+      // Boeing 777 iconic flattened "beavertail" APU wedge tailcone
+      const tTip = -.016 * L;
+      const tBand = -.004 * L;
+      const eTop = tYm + tH * .24, eBot = tYm - tH * .10;
+      apu =
+        `<path d="M${P(tX0, yTop - .01)} L${P(tBand, yTop - tH * .12)} L${P(tBand, yTail + tH * .14)} L${P(tX0, yTail + .01)} Z" fill="url(#${id('tc')})" stroke="#5C6574" stroke-width=".05"/>` +
+        `<path d="M${P(tBand, yTop - tH * .12)} L${P(tTip, eTop)} L${P(tTip + .0015 * L, eBot)} L${P(tBand, yTail + tH * .14)} Z" fill="url(#${id('th')})" stroke="#4A515E" stroke-width=".05" stroke-linejoin="round"/>` +
+        `<path d="M${P(tBand, yTop - tH * .12)} L${P(tBand, yTail + tH * .14)}" stroke="#3B424E" stroke-width=".06" opacity=".6"/>` +
+        `<path d="M${P(tTip + .0004 * L, eTop - .03)} L${P(tTip - .0008 * L, eTop - .06)} L${P(tTip + .0005 * L, eBot + .04)} L${P(tTip + .002 * L, eBot + .04)} Z" fill="#1A2029"/>` +
+        `<path d="M${P(tBand, yTop - tH * .13)} L${P(tTip, eTop)}" stroke="#FFFFFF" stroke-width=".06" opacity=".55"/>` +
+        `<circle cx="${f2(tTip + .0006 * L)}" cy="${f2(-(eTop + .02))}" r="${f2(Math.max(.055, D * .011))}" fill="#F3F7FF" stroke="#687282" stroke-width=".03"/>`;
+    } else if (isEtihad) {
+      // Airbus A380 sculpted conical metallic APU tailcone
+      const tTip = -.019 * L;
+      const tBand = -.004 * L;
+      const eTop = tYm + tH * .27, eBot = tYm - tH * .26;
+      const eMid = (eTop + eBot) / 2, eRy = (eTop - eBot) * .44;
+      apu =
+        `<path d="M${P(tX0, yTop - .02)} L${P(tBand, yTop - tH * .08)} L${P(tBand, yTail + tH * .09)} L${P(tX0, yTail + .02)} Z" fill="#CFC8B9" stroke="#6A6F78" stroke-width=".055"/>` +
+        `<path d="M${P(tBand, yTop - tH * .08)} L${P(tTip, eTop)} L${P(tTip, eBot)} L${P(tBand, yTail + tH * .09)} Z" fill="url(#${id('tc')})" stroke="#4D5563" stroke-width=".055" stroke-linejoin="round"/>` +
+        `<path d="M${P(tTip + .0045 * L, eTop + .05)} L${P(tTip, eTop)} L${P(tTip, eBot)} L${P(tTip + .0045 * L, eBot - .05)} Z" fill="url(#${id('th')})" opacity=".72"/>` +
+        `<ellipse cx="${f2(tTip)}" cy="${f2(-eMid)}" rx="${f2(Math.max(.12, D * .022))}" ry="${f2(eRy)}" fill="#3C434F" stroke="#262C35" stroke-width=".04"/>` +
+        `<ellipse cx="${f2(tTip + .02)}" cy="${f2(-eMid)}" rx="${f2(Math.max(.08, D * .014))}" ry="${f2(eRy * .78)}" fill="#121720"/>` +
+        `<path d="M${P(tBand, yTop - tH * .09)} L${P(tTip, eTop)}" stroke="#FFFFFF" stroke-width=".07" opacity=".55"/>` +
+        `<circle cx="${f2(tTip + .001 * L)}" cy="${f2(-(eTop + .04))}" r="${f2(Math.max(.06, D * .010))}" fill="#F3F7FF" stroke="#687282" stroke-width=".03"/>`;
+    } else if (isLh) {
+      // Airbus A320 slightly downturned cylindrical metallic APU exhaust cone with collar ring
+      const tTip = -.023 * L;
+      const tBand = -.004 * L;
+      const eTop = tYm + tH * .25, eBot = tYm - tH * .30;
+      const eMid = (eTop + eBot) / 2, eRy = (eTop - eBot) * .45;
+      apu =
+        `<path d="M${P(tX0, yTop - .02)} L${P(tBand, yTop - tH * .07)} L${P(tBand, yTail + tH * .06)} L${P(tX0, yTail + .02)} Z" fill="url(#${id('tc')})" stroke="#596270" stroke-width=".05"/>` +
+        `<path d="M${P(tBand, yTop - tH * .07)} L${P(tTip, eTop)} L${P(tTip, eBot)} L${P(tBand, yTail + tH * .06)} Z" fill="url(#${id('th')})" stroke="#464D59" stroke-width=".05" stroke-linejoin="round"/>` +
+        `<path d="M${P(tBand, yTop - tH * .07)} L${P(tBand, yTail + tH * .06)}" stroke="#D8DEE8" stroke-width=".08" opacity=".8"/>` +
+        `<path d="M${P(tBand - .0008 * L, yTop - tH * .08)} L${P(tBand - .0008 * L, yTail + tH * .07)}" stroke="#39404D" stroke-width=".045" opacity=".7"/>` +
+        `<ellipse cx="${f2(tTip)}" cy="${f2(-eMid)}" rx="${f2(Math.max(.09, D * .026))}" ry="${f2(eRy)}" fill="#464E5C" stroke="#262C36" stroke-width=".035"/>` +
+        `<ellipse cx="${f2(tTip + .02)}" cy="${f2(-eMid)}" rx="${f2(Math.max(.055, D * .017))}" ry="${f2(eRy * .74)}" fill="#141922"/>` +
+        `<path d="M${P(tBand, yTop - tH * .08)} L${P(tTip, eTop)}" stroke="#FFFFFF" stroke-width=".06" opacity=".52"/>` +
+        `<circle cx="${f2(tTip + .001 * L)}" cy="${f2(-(eTop + .03))}" r="${f2(Math.max(.05, D * .012))}" fill="#F3F7FF" stroke="#687282" stroke-width=".025"/>`;
+    } else {
+      // ATR 72-600 has no tailcone APU (uses Hotel Mode on Engine #2): smooth composite fairing + rear nav light
+      const tTip = -.018 * L;
+      apu =
+        `<path d="M${P(tX0, yTop - .01)} C${P(-.006 * L, yTop - tH * .14)} ${P(-.014 * L, tYm + tH * .16)} ${P(tTip, tYm - tH * .02)} ` +
+        `C${P(-.013 * L, tYm - tH * .20)} ${P(-.005 * L, yTail + tH * .06)} ${P(tX0, yTail + .01)} Z" ` +
+        `fill="#DDE8F0" stroke="#6E7888" stroke-width=".055" stroke-linejoin="round"/>` +
+        `<path d="M${P(tX0 - .001 * L, yTop - .05)} L${P(tX0 - .001 * L, yTail + .05)}" stroke="#7D8798" stroke-width=".04" opacity=".6"/>` +
+        `<circle cx="${f2(tTip + .01)}" cy="${f2(-(tYm - tH * .02))}" r="${f2(Math.max(.05, D * .018))}" fill="#F4F8FF" stroke="#687282" stroke-width=".025"/>`;
+    }
 
     let wing;
     if (W.high) {
@@ -484,11 +646,15 @@
           `M${P(x1, cy + r * .55)} C${P(x1 - .25, cy + r)} ${P(x1 - e.len * .35, cy + r * 1.04)} ${P(x0 + .35, cy + r * .82)} ` +
           `L${P(x0, cy + r * .25)} L${P(x0, cy - r * .35)} L${P(x0 + .6, cy - r * .68)} ` +
           `L${P(x1 - .55, cy - r * .88)} L${P(x1 - .1, cy - r * .48)} Z`;
+        // Polished swept turboprop exhaust duct with metallic shading & dark soot aperture
+        const propExhaust =
+          `<path d="M${P(x0 + .62, cy - r * .10)} L${P(x0 + .06, cy - r * .16)} L${P(x0 - .10, cy - r * .30)} L${P(x0 + .02, cy - r * .48)} L${P(x0 + .68, cy - r * .40)} Z" fill="url(#${id('ex')})" stroke="#3D4450" stroke-width=".045" stroke-linejoin="round"/>` +
+          `<ellipse cx="${f2(x0 - .04)}" cy="${f2(-(cy - r * .38))}" rx=".06" ry=".11" fill="#181C24"/>`;
         return (
           `<path d="${nac}" fill="url(#${id('eg')})" stroke="#6E7888" stroke-width=".06"/>` +
           `<path d="M${P(x1 - .2, cy - r * .42)} L${P(x1 - .55, cy - r * .88)} L${P(x0 + .6, cy - r * .68)} L${P(x0 + .4, cy - r * .35)} Z" fill="#F7C600" opacity=".9"/>` +
           `<ellipse cx="${f2(x1 - .18)}" cy="${f2(-(cy - r * .58))}" rx=".14" ry=".18" fill="#1E242E"/>` +
-          `<path d="M${P(x0 + .55, cy - r * .1)} L${P(x0 + .1, cy - r * .15)} L${P(x0 + .15, cy - r * .42)} L${P(x0 + .62, cy - r * .38)} Z" fill="#464E5C"/>` +
+          propExhaust +
           `<path d="M${P(x1, cy + r * .5)} C${P(x1 + .52, cy + r * .32)} ${P(x1 + .84, cy + r * .12)} ${P(x1 + .9, cy)} ` +
           `C${P(x1 + .84, cy - r * .12)} ${P(x1 + .52, cy - r * .32)} ${P(x1, cy - r * .5)} Z" fill="#1F2530"/>` +
           `<ellipse cx="${f2(x1 + .22)}" cy="${f2(-cy)}" rx=".12" ry="1.96" fill="#1A222E" opacity=".18"/>` +
@@ -502,27 +668,39 @@
         `<path d="M${P(x1 - e.len * .14, cy + r * .76)} ` +
         `C${P(x1 - e.len * .12, wingBot + .08)} ${P(x1 - e.len * .04, wingBot + .28)} ${P(x1 - e.len * .02, wingBot + .28)} ` +
         `L${P(x1 - e.len * .68, wingBot + .16)} L${P(x1 - e.len * .84, cy + r * .62)} Z" fill="#AEB5C2" stroke="#6F7887" stroke-width=".05"/>`;
+      // Polished turbofan exhaust core, bypass shadow gap, heat-tinted sleeve, and metallic center plug
+      const exX = x0 + e.len * .12;
+      const exEnd = x0 - e.len * .07;
+      const plugTip = x0 - e.len * .22;
+      const plug =
+        `<path d="M${P(exEnd + .02, cy + r * .23)} L${P(plugTip, cy)} L${P(exEnd + .02, cy - r * .23)} Z" fill="url(#${id('ep')})" stroke="#2F3540" stroke-width=".04" stroke-linejoin="round"/>` +
+        `<path d="M${P(exEnd + .02, cy + r * .20)} L${P(plugTip + .06, cy + .01)}" stroke="#D6DCE6" stroke-width=".05" opacity=".45"/>`;
       const core =
-        `<path d="M${P(x0 + e.len * .12, cy + r * .46)} L${P(x0 - e.len * .06, cy + r * .28)} ` +
-        `L${P(x0 - e.len * .06, cy - r * .28)} L${P(x0 + e.len * .12, cy - r * .46)} Z" fill="#5D6676" stroke="#3F4652" stroke-width=".05"/>` +
-        `<path d="M${P(x0 - e.len * .06, cy + r * .22)} L${P(x0 - e.len * .19, cy)} L${P(x0 - e.len * .06, cy - r * .22)} Z" fill="#3D4450"/>`;
+        plug +
+        `<path d="M${P(exX, cy + r * .46)} L${P(exEnd, cy + r * .31)} L${P(exEnd, cy - r * .31)} L${P(exX, cy - r * .46)} Z" fill="url(#${id('ex')})" stroke="#383E4A" stroke-width=".045" stroke-linejoin="round"/>` +
+        `<path d="M${P(exEnd + e.len * .07, cy + r * .39)} L${P(exEnd, cy + r * .31)} L${P(exEnd, cy - r * .31)} L${P(exEnd + e.len * .07, cy - r * .39)} Z" fill="url(#${id('th')})" opacity=".48"/>` +
+        `<ellipse cx="${f2(exEnd)}" cy="${f2(-cy)}" rx="${f2(Math.max(.05, r * .07))}" ry="${f2(r * .30)}" fill="#1B2029" stroke="#3F4652" stroke-width=".03"/>` +
+        `<path d="M${P(exEnd + .02, cy + r * .23)} L${P(plugTip, cy)} L${P(exEnd + .02, cy - r * .23)} Z" fill="url(#${id('ep')})" stroke="#2F3540" stroke-width=".04" stroke-linejoin="round"/>` +
+        `<path d="M${P(exEnd + .02, cy + r * .20)} L${P(plugTip + .06, cy + .01)}" stroke="#D6DCE6" stroke-width=".05" opacity=".45"/>` +
+        `<path d="M${P(exX, cy + r * .44)} L${P(exEnd, cy + r * .30)}" stroke="#FFFFFF" stroke-width=".06" opacity=".4"/>` +
+        `<path d="M${P(exX - e.len * .01, cy + r * .47)} L${P(exX - e.len * .01, cy - r * .47)}" stroke="#1D222B" stroke-width=".08" opacity=".45"/>`;
       const nac =
         `M${P(x1, cy + r * .9)} C${P(x1 - e.len * .05, cy + r)} ${P(x1 - e.len * .34, cy + r)} ${P(x1 - e.len * .58, cy + r * .88)} ` +
         `L${P(x0 + e.len * .10, cy + r * .50)} L${P(x0 + e.len * .05, cy + r * .34)} ` +
         `L${P(x0 + e.len * .05, cy - r * .34)} L${P(x0 + e.len * .10, cy - r * .50)} ` +
         `L${P(x1 - e.len * .58, cy - r * .88)} C${P(x1 - e.len * .34, cy - r)} ${P(x1 - e.len * .05, cy - r)} ${P(x1, cy - r * .9)} Z`;
       const cSeam = `<path d="M${P(x1 - e.len * .24, cy + r * .94)} L${P(x1 - e.len * .24, cy - r * .94)}" stroke="#7B8493" stroke-width=".05" opacity=".5"/>`;
+      const bypassGap = `<ellipse cx="${f2(x0 + e.len * .055)}" cy="${f2(-cy)}" rx="${f2(Math.max(.05, r * .07))}" ry="${f2(r * .39)}" fill="#1B222E" opacity=".7"/>`;
       const lip =
         `<ellipse cx="${f2(x1 - .03)}" cy="${f2(-cy)}" rx="${f2(r * .18)}" ry="${f2(r * .92)}" fill="url(#${id('ch')})" stroke="#687282" stroke-width=".04"/>` +
         `<ellipse cx="${f2(x1 - .08)}" cy="${f2(-cy)}" rx="${f2(r * .13)}" ry="${f2(r * .78)}" fill="#1E2430"/>` +
         `<ellipse cx="${f2(x1 - .07)}" cy="${f2(-cy)}" rx="${f2(r * .05)}" ry="${f2(r * .16)}" fill="#8C96A6"/>`;
-      return `${pylon}${core}<path d="${nac}" fill="url(#${id('eg')})" stroke="#687282" stroke-width=".06"/>${cSeam}${lip}`;
+      return `${pylon}${core}<path d="${nac}" fill="url(#${id('eg')})" stroke="#687282" stroke-width=".06"/>${bypassGap}${cSeam}${lip}`;
     }).join('');
 
     const G = C.gear;
     const sink = isEtihad ? .36 : .14;
-    const shadowEl = (x, w) =>
-      `<ellipse cx="${f2(x)}" cy="${f2(sink * .55)}" rx="${f2(w * 0.95)}" ry=".09" fill="#0B101A" opacity=".32"/>`;
+    const shadowEl = () => '';
 
     const tire = (x, r, rim = '#7F8897', depth = 0) => {
       const cy = -(r - sink);
@@ -650,29 +828,8 @@
       wins += drawWinRow(hc + r2.y * D, r2.from, r2.to, Wn.w * .94, Wn.h * .94, Wn.s, skip2, skipPad * .95);
     }
 
-    const cx = C.cockpit * L;
-    let cockpit;
-    if (isEtihad) {
-      const cyy = hc + .10 * D, ch = .115 * D;
-      cockpit =
-        `<path d="M${P(cx - .006 * L, cyy)} L${P(cx + .035 * L, cyy + .01 * D)} L${P(cx + .046 * L, cyy - ch * .48)} L${P(cx + .010 * L, cyy - ch * .92)} L${P(cx - .006 * L, cyy - ch * .6)} Z" fill="#182235"/>` +
-        `<path d="M${P(cx + .009 * L, cyy - ch * .02)} L${P(cx + .009 * L, cyy - ch * .88)} M${P(cx + .024 * L, cyy + .005 * D)} L${P(cx + .027 * L, cyy - ch * .78)}" stroke="${bodyMidCol}" stroke-width=".11"/>`;
-    } else if (isLh) {
-      const cyy = hc + .21 * D, ch = .15 * D;
-      cockpit =
-        `<path d="M${P(cx - .015 * L, cyy - ch * .12)} L${P(cx - .004 * L, cyy)} L${P(cx + .024 * L, cyy + .008 * D)} L${P(cx + .037 * L, cyy - ch * .68)} L${P(cx + .002 * L, cyy - ch * .86)} L${P(cx - .015 * L, cyy - ch * .86)} Z" fill="#1A2438"/>` +
-        `<path d="M${P(cx + .001 * L, cyy - ch * .02)} L${P(cx + .002 * L, cyy - ch * .86)} M${P(cx + .016 * L, cyy + .004 * D)} L${P(cx + .019 * L, cyy - ch * .78)}" stroke="#FFFFFF" stroke-width=".09"/>`;
-    } else if (isCeb) {
-      const cyy = hc + .23 * D, ch = .18 * D;
-      cockpit =
-        `<path d="M${P(cx - .016 * L, cyy - ch * .08)} L${P(cx - .004 * L, cyy + .01 * D)} L${P(cx + .022 * L, cyy + .01 * D)} L${P(cx + .038 * L, cyy - ch * .72)} L${P(cx + .006 * L, cyy - ch * .88)} L${P(cx - .016 * L, cyy - ch * .88)} Z" fill="#172233"/>` +
-        `<path d="M${P(cx + .002 * L, cyy + .005 * D)} L${P(cx + .004 * L, cyy - ch * .88)} M${P(cx + .016 * L, cyy + .005 * D)} L${P(cx + .021 * L, cyy - ch * .80)}" stroke="#FFFFFF" stroke-width=".08"/>`;
-    } else {
-      const cyy = hc + .22 * D, ch = .135 * D;
-      cockpit =
-        `<path d="M${P(cx - .012 * L, cyy - ch * .1)} L${P(cx + .004 * L, cyy + .02 * D)} L${P(cx + .028 * L, cyy + .015 * D)} L${P(cx + .039 * L, cyy - ch * .58)} L${P(cx + .002 * L, cyy - ch * .92)} L${P(cx - .012 * L, cyy - ch * .72)} Z" fill="#192235"/>` +
-        `<path d="M${P(cx + .004 * L, cyy + .015 * D)} L${P(cx + .005 * L, cyy - ch * .88)} M${P(cx + .018 * L, cyy + .012 * D)} L${P(cx + .021 * L, cyy - ch * .76)}" stroke="#FFFFFF" stroke-width=".085"/>`;
-    }
+    const rScale = isEmirates ? .012 : isEtihad ? .012 : isLh ? .014 : .016;
+    const cockpitObj = buildCockpit(COCKPIT_PANES[a.id], L, D, hc, id, D * rScale, Math.max(.03, D * .011), true);
 
     let name;
     if (isEmirates) {
@@ -698,7 +855,18 @@
         `fill="url(#${id('wg')})" stroke="#8C95A5" stroke-width=".06"/>`;
     }
 
-    const seam = `<path d="M${P((ns + .04) * L, hc + .24 * D)} C${P((ns + .048) * L, hc + .02 * D)} ${P((ns + .045) * L, hc - .22 * D)} ${P((ns + .024) * L, bel + .08)}" stroke="#8C95A5" stroke-width=".06" opacity=".75" fill="none"/>`;
+    /* Radome seam rendered inside fusClip so both ends terminate flush on the fuselage perimeter */
+    let seam;
+    if (isEtihad) {
+      seam = `<path d="M${P(.9962 * L, hc + .076 * D)} C${P(.9985 * L, hc - .03 * D)} ${P(.9945 * L, hc - .20 * D)} ${P(.976 * L, hc - .44 * D)}" stroke="#8C95A5" stroke-width=".055" opacity=".58" fill="none"/>`;
+    } else if (isCeb) {
+      seam = `<path d="M${P(.9675 * L, hc + .212 * D)} C${P(.9755 * L, hc + .02 * D)} ${P(.972 * L, hc - .16 * D)} ${P(.953 * L, hc - .40 * D)}" stroke="#8C95A5" stroke-width=".045" opacity=".62" fill="none"/>`;
+    } else if (isLh) {
+      seam = `<path d="M${P(.9908 * L, hc + .218 * D)} C${P(.9938 * L, hc + .02 * D)} ${P(.9905 * L, hc - .18 * D)} ${P(.974 * L, hc - .40 * D)}" stroke="#8C95A5" stroke-width=".05" opacity=".62" fill="none"/>`;
+    } else {
+      seam = `<path d="M${P(.9905 * L, hc + .228 * D)} C${P(.9935 * L, hc + .02 * D)} ${P(.990 * L, hc - .18 * D)} ${P(.974 * L, hc - .40 * D)}" stroke="#8C95A5" stroke-width=".055" opacity=".62" fill="none"/>`;
+    }
+
     const antCol = isEtihad ? '#E2DAC9' : '#D8DDE6';
     const antennas =
       `<path d="M${P(.72 * L, top)} L${P(.71 * L, top + .34)} L${P(.70 * L, top + .34)} L${P(.70 * L, top)} Z" fill="${antCol}" stroke="#7B8493" stroke-width=".04"/>` +
@@ -727,7 +895,15 @@
       `<stop offset="0" stop-color="#FFFFFF"/><stop offset=".35" stop-color="#B9C1CE"/><stop offset=".7" stop-color="#6B7482"/><stop offset="1" stop-color="#DCE2EC"/></linearGradient>` +
       `<linearGradient id="${id('wg')}" x1="0" y1="0" x2="0" y2="1">` +
       `<stop offset="0" stop-color="#F7F9FC"/><stop offset=".48" stop-color="#DDE3EC"/><stop offset="1" stop-color="#A6B0C0"/></linearGradient>` +
-      `${fusClip}${finClip}${wingClipDef}</defs>`;
+      `<linearGradient id="${id('tc')}" x1="0" y1="0" x2="0" y2="1">` +
+      `<stop offset="0" stop-color="#F4F6FA"/><stop offset=".38" stop-color="#C6CDD8"/><stop offset=".72" stop-color="#8F98A6"/><stop offset="1" stop-color="#4B5361"/></linearGradient>` +
+      `<linearGradient id="${id('th')}" x1="1" y1="0" x2="0" y2="0">` +
+      `<stop offset="0" stop-color="#8A92A0"/><stop offset=".48" stop-color="#A4917B"/><stop offset=".80" stop-color="#665E5A"/><stop offset="1" stop-color="#353944"/></linearGradient>` +
+      `<linearGradient id="${id('ex')}" x1="0" y1="0" x2="0" y2="1">` +
+      `<stop offset="0" stop-color="#BCC4CF"/><stop offset=".36" stop-color="#8C877F"/><stop offset=".70" stop-color="#5E626C"/><stop offset="1" stop-color="#323742"/></linearGradient>` +
+      `<linearGradient id="${id('ep')}" x1="0" y1="0" x2="0" y2="1">` +
+      `<stop offset="0" stop-color="#A6AEBA"/><stop offset=".48" stop-color="#6E747E"/><stop offset="1" stop-color="#2F343D"/></linearGradient>` +
+      `${fusClip}${finClip}${wingClipDef}${cockpitObj.defs}</defs>`;
 
     const svg =
       defs +
@@ -738,9 +914,9 @@
       finDetails +
       `<path d="${finD}" fill="none" stroke="#6E7888" stroke-width=".09" stroke-linejoin="round"/>` +
       `<path d="${fus}" fill="url(#${id('bg')})"/>` +
-      `<g clip-path="url(#${id('cp')})">${fusArt}${cylShade}</g>` +
+      `<g clip-path="url(#${id('cp')})">${fusArt}${cylShade}${seam}</g>` +
       `<path d="${fus}" fill="none" stroke="#6E7888" stroke-width=".11"/>` +
-      antennas + seam + doors + wins + cockpit + name + fair + beacon + wing + engs + stab;
+      antennas + doors + wins + cockpitObj.html + name + fair + beacon + wing + engs + stab;
 
     const Htot = top + F.H + .8;
     return { svg, pivot, yTail, Htot, hc, top, D, bel, L, X, rootLE, shift, wy, C, mArm, nose: { x: L, y: nTipY } };

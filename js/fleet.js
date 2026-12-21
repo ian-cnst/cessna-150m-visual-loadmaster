@@ -17,6 +17,8 @@
   const cessnaName = () => cessna.name;
   let cessna = { name: '' }, built = false, loopH = null;
 
+  window.__fleetState = () => S.ac ? { ac: S.ac, loads: S.loads, meta: { rwyLen: S.rwy.len, rwyId: S.rwy.id } } : null;
+
   /* ---------- Markup (same structure as the Cessna page: bar, status, visual, manifest, analysis) ---------- */
   function build() {
     const tabs = Object.values(FLEET).map(a => `<button type="button" role="tab" data-ac="${a.id}" aria-selected="false"><b>${a.short}</b><small>${a.airline}</small></button>`).join('');
@@ -24,12 +26,12 @@
     bay.insertAdjacentHTML('beforebegin', `<section class="ftabs-wrap" aria-label="Aircraft type"><div class="ftabs" role="tablist"><span class="lbl">Aircraft</span><button type="button" role="tab" data-ac="c150" aria-selected="true"><b>Cessna 150M</b><small>Light trainer</small></button>${tabs}</div></section>`);
     bay.insertAdjacentHTML('afterend', `
 <div id="fleet" hidden>
-  <section class="bar" aria-label="Load presets"><div class="tests" id="fl-presets">
-    <span class="lbl">Load Presets</span>
-    <button type="button" data-p="typical"><b>Preset 1:</b> Typical Load</button>
-    <button type="button" data-p="over"><b>Preset 2:</b> Overweight</button>
-    <button type="button" data-p="aft"><b>Preset 3:</b> Aft-Heavy (Tail Down)</button>
-    <button type="button" data-p="fwd"><b>Preset 4:</b> Forward-Heavy</button>
+  <section class="bar" aria-label="Validation test presets"><div class="tests" id="fl-presets">
+    <span class="lbl">Test Presets</span>
+    <button type="button" data-p="typical"><b>Test 1:</b> Standard Dispatch Load</button>
+    <button type="button" data-p="over"><b>Test 2:</b> MTOW &amp; MZFW Exceedance</button>
+    <button type="button" data-p="aft"><b>Test 3:</b> Aft CG Limit Check</button>
+    <button type="button" data-p="fwd"><b>Test 4:</b> Forward CG Limit Check</button>
     <button type="button" class="reset" data-p="reset">Reset Empty</button>
   </div></section>
   <main>
@@ -54,6 +56,7 @@
 
     <section class="panel manifest fl-manifest">
       <h2>Load Manifest</h2>
+      <p class="fl-oew-note" style="margin: -6px 0 12px; font-size: 12px; color: var(--ink2, #46506F);">Crew incl. in OEW (flight &amp; cabin crew are accounted for in baseline Operating Empty Weight).</p>
       <table>
         <thead><tr><th>Zone</th><th>Arm (m)</th><th>Load</th><th>Moment (kg&middot;m)</th></tr></thead>
         <tbody id="fl-rows"></tbody>
@@ -67,14 +70,13 @@
       <div class="analysis-grid">
         <div class="analysis-left">
           <div class="analysis-block"><h3 class="sub"><span>Weight &amp; Moment Breakdown</span><span class="sub-formula">Moment = Weight &times; Arm</span></h3><div class="wb-wrap"><div id="fl-wb" class="calc"></div></div></div>
-          <div class="analysis-block"><h3 class="sub"><span>Limit &amp; Safety Checks</span><span class="sub-formula">Training model</span></h3><div id="fl-checks" class="checks"></div></div>
+          <div class="analysis-block"><h3 class="sub"><span>Limit &amp; Safety Checks</span><span class="sub-formula">Training model</span></h3><div id="fl-checks" class="checks"></div><div class="checks-footer"><button type="button" id="flOpenLoadSheetBtn" class="ls-open-btn">Load Sheet Receipt</button></div></div>
         </div>
         <div class="analysis-right">
           <h3 class="sub"><span>CG Envelope</span><span class="legend"><span><i class="swatch-env"></i>Envelope</span><span><i class="dot-bew"></i>OEW</span><span><i class="dot-cg"></i>Take-off CG</span></span></h3>
           <div class="chart-wrap"><svg id="fl-chart" viewBox="0 0 520 400" role="img" aria-label="CG envelope chart"></svg></div>
         </div>
       </div>
-      <p class="fl-note">Weights, MAC and cargo volumes come from the EASA type certificate data sheets and manufacturer documents. CG limits, cabin and hold arms, the A380 MAC, 777 and A380 empty weights and the takeoff simulation are training estimates, not certified data.</p>
     </section>
   </main>
 </div>`);
@@ -103,40 +105,93 @@
     const a = S.ac, p = a.__p, ps = SC.ps, D = p.D, hc = p.hc, top = p.top;
     const xp = arm => (p.L - arm - p.pivot) * ps, yp = m => -m * ps;
     const NAMES = { pf: 'CABIN FWD', pm: 'CABIN MID', pa: 'CABIN AFT', cf: 'FWD HOLD', ca: 'AFT HOLD', cb: 'BULK HOLD', fuel: 'FUEL' };
-    const KIND = { pax: 'pax', cargo: 'cargo', fuel: 'fuel' };
     const val = z => { const L = S.loads[z.id] || 0; return z.kind === 'pax' ? `${L} pax` : `${Wk(L).main} \u00B7 ${Wk(L).alt}`; };
     const box = (z, x, y, w, h, small) => {
-      const L = S.loads[z.id] || 0, over = L > z.max, cx = x + w / 2;
-      return ZoneBox.svg({ cls: `fzc${L > 0 ? ' loaded' : ''}${over ? ' bad' : ''}`, attrs: { 'data-fzone': z.id, tabindex: 0, role: 'button', 'aria-label': `${NAMES[z.id]}: ${val(z)}` },
-        x, y, w, h, icon: z.kind, label: NAMES[z.id], arm: `ARM ${f1(z.arm)} m`, wt: val(z), wtSize: z.kind === 'pax' ? 11.5 : 9, wtFill: over ? BADC : NAVY, ty: y + 3, dy: [22, 34, 47], small });
+      const L = S.loads[z.id] || 0, over = L > z.max, wt = val(z);
+      const role = z.kind === 'pax' ? 'fzc-pax' : 'fzc-card';
+      return ZoneBox.svg({
+        cls: `fzc ${role}${L > 0 ? ' loaded' : ''}${over ? ' bad' : ''}`,
+        attrs: { 'data-fzone': z.id, tabindex: 0, role: 'button', 'aria-label': `${NAMES[z.id]}: ${wt}` },
+        x, y, w, h, icon: z.kind, label: NAMES[z.id], arm: `ARM ${f1(z.arm)} m`, wt,
+        wtSize: z.kind === 'pax' ? 11.5 : (wt.length > 18 ? 8 : 9), wtFill: over ? BADC : NAVY,
+        ty: y + 3, dy: [22, 34, 47], small
+      });
     };
-    let out = '', dots = '';
-    const pax = a.zones.filter(z => z.kind === 'pax'), gap = (pax[1].arm - pax[0].arm + pax[2].arm - pax[1].arm) / 2;
-    const bw = gap * ps - 6, bh = Math.max(58, .74 * D * ps);
-    pax.forEach(z => { out += box(z, xp(z.arm) - bw / 2, yp(hc) - bh / 2, bw, bh, bw < 110); dots += `<circle cx="${f1(xp(z.arm))}" cy="${f1(yp(hc - .46 * D))}" r="3" fill="${NAVY}" stroke="#fff"/>`; });
-    // holds and fuel as cards above the fuselage, spread over rows so they never overlap
-    const CW = 118, CH = 58, r1 = yp(top) - 22 - CH, rowsY = [r1, r1 - CH - 12];
-    const fin = a.__p.C.fin, finL = (p.L - fin.rootLE * p.L - p.pivot) * ps - 40, finR = (p.L - fin.rootTE * p.L - p.pivot) * ps + 40, finTopY = yp(top + fin.H) - 22 - CH;
+
+    let leaders = '', cards = '', dots = '';
+    const ay = yp(p.bel + .1 * D);
+
+    // 1. Cabin boxes: size from the tightest adjacent ARM gap so none ever touch, and stay above the CG bar
+    const pax = a.zones.filter(z => z.kind === 'pax').sort((u, v) => u.arm - v.arm);
+    let minGap = Infinity;
+    for (let i = 1; i < pax.length; i++) minGap = Math.min(minGap, pax[i].arm - pax[i - 1].arm);
+    const bw = Math.max(88, Math.min(180, minGap * ps - 8)), bh = Math.max(58, .74 * D * ps);
+    const py0 = Math.min(yp(hc) - bh / 2, ay - bh - 2);
+    pax.forEach(z => {
+      cards += box(z, xp(z.arm) - bw / 2, py0, bw, bh, bw < 110);
+      dots += `<circle cx="${f1(xp(z.arm))}" cy="${f1(yp(hc - .46 * D))}" r="3" fill="${NAVY}" stroke="#fff"/>`;
+    });
+
+    // 2. Cargo & fuel cards: measure fin in tail-origin world X (0 = tail, L = nose) and resolve 2D collisions
+    const CW = 118, CH = 58, GAP_X = 6, GAP_Y = 12, FIN_PAD = 18;
+    const r1 = yp(top) - 22 - CH;
+    const fin = p.C.fin;
+    const finTop = top + fin.H + (p.C.tTail ? .35 : 0);
+    const rTE = fin.rootTE * p.L, rLE = fin.rootLE * p.L;
+    const tTE = fin.tipTE * p.L, tLE = fin.tipLE * p.L;
+    const filletX = fin.fillet * p.L;
+    const stabMin = p.C.tTail ? p.C.stab.xr * p.L - p.C.stab.cR - .5 : Infinity;
+    const stabMax = p.C.tTail ? p.C.stab.xr * p.L + 1.1 : -Infinity;
+
+    const finMaxHeight = (x0, x1) => {
+      const aX = x0 - GAP_X / ps, bX = x1 + GAP_X / ps;
+      let maxH = top;
+      if (p.C.tTail && bX >= stabMin && aX <= stabMax) maxH = Math.max(maxH, finTop);
+      if (bX < rTE || aX > filletX) return maxH;
+      if (aX <= tLE && bX >= tTE) return Math.max(maxH, finTop);
+      const sample = x => {
+        if (x >= tTE && x <= tLE) return finTop;
+        if (x >= rTE && x < tTE) return top + fin.H * (x - rTE) / Math.max(.01, tTE - rTE);
+        if (x > tLE && x <= rLE) return top + fin.H * (rLE - x) / Math.max(.01, rLE - tLE);
+        if (x > rLE && x <= filletX) return top + fin.H * .08 * (filletX - x) / Math.max(.01, filletX - rLE);
+        return top;
+      };
+      for (let i = 0; i <= 16; i++) maxH = Math.max(maxH, sample(aX + (bX - aX) * (i / 16)));
+      return maxH;
+    };
+
     const placed = [];
     a.zones.filter(z => z.kind !== 'pax').sort((u, v) => v.arm - u.arm).forEach(z => {
-      const cx = xp(z.arm); let rows = rowsY;
-      if (cx + CW / 2 > finL && cx - CW / 2 < finR) rows = [finTopY];
-      let y = rows[rows.length - 1];
-      for (const ry of rows) if (!placed.some(q => q.y === ry && Math.abs(q.cx - cx) < CW + 6)) { y = ry; break; }
-      placed.push({ cx, y });
+      const cx = xp(z.arm), x0 = cx - CW / 2;
+      const finH = finMaxHeight(x0 / ps + p.pivot, (x0 + CW) / ps + p.pivot);
+      let y = finH > top ? Math.min(r1, yp(finH) - FIN_PAD - CH) : r1;
+      let moved = true;
+      while (moved) {
+        moved = false;
+        for (const q of placed) {
+          const hOverlap = x0 < q.x + CW + GAP_X && x0 + CW + GAP_X > q.x;
+          const vOverlap = y < q.y + CH + GAP_Y && y + CH + GAP_Y > q.y;
+          if (hOverlap && vOverlap) {
+            y = q.y - CH - GAP_Y;
+            moved = true;
+          }
+        }
+      }
+      placed.push({ x: x0, y });
       const dy = z.kind === 'fuel' ? (a.id === 'atr72' ? yp(top - .3) : yp(p.wy + .06 * D)) : yp(p.bel + .2 * D);
-      out += `<path d="M${f1(cx)} ${f1(y + CH)} L${f1(cx)} ${f1(dy)}" stroke="${NAVY}" stroke-width="1" stroke-dasharray="3 3" opacity=".4"/>`;
-      out += box(z, cx - CW / 2, y, CW, CH, true);
-      if (z.kind !== 'fuel') dots += `<circle cx="${f1(cx)}" cy="${f1(dy)}" r="3" fill="${NAVY}" stroke="#fff"/>`;
-      else dots += `<circle cx="${f1(cx)}" cy="${f1(dy)}" r="3" fill="${NAVY}" stroke="#fff"/>`;
+      leaders += `<path d="M${f1(cx)} ${f1(y + CH)} L${f1(cx)} ${f1(dy)}" stroke="${NAVY}" stroke-width="1" stroke-dasharray="3 3" opacity=".4"/>`;
+      cards += box(z, x0, y, CW, CH, true);
+      dots += `<circle cx="${f1(cx)}" cy="${f1(dy)}" r="3" fill="${NAVY}" stroke="#fff"/>`;
     });
-    // CG envelope bar and pointer on the belly line
-    const ay = yp(p.bel + .1 * D), ax = pc => xp(a.lemac + pc / 100 * a.mac);
+
+    // CG envelope bar and pointer on the belly line (always drawn above boxes)
+    const ax = pc => xp(a.lemac + pc / 100 * a.mac);
     const cgx = ax(e.cg), cc = e.status === 'UNSAFE' && (e.cgOut || e.tailSit) ? BADC : OKC;
-    out += dots + `<path d="M${f1(ax(e.fwd))} ${f1(ay)} H${f1(ax(a.aft))}" stroke="${OKC}" stroke-width="3.5"/>` +
+    const cgMark = `<path d="M${f1(ax(e.fwd))} ${f1(ay)} H${f1(ax(a.aft))}" stroke="${OKC}" stroke-width="3.5"/>` +
       [e.fwd, a.aft].map(v => `<path d="M${f1(ax(v))} ${f1(ay - 5)} v10" stroke="${BADC}" stroke-width="1.75"/>`).join('') +
       `<path d="M${f1(cgx)} ${f1(ay + 3)} l-7 12 h14 Z" fill="${cc}" stroke="#fff" stroke-width="1.25"/>`;
-    $('fs-cards').innerHTML = out;
+
+    $('fs-cards').innerHTML = leaders + cards + dots + cgMark;
     $('fs-badge').innerHTML = `<rect x="12" y="10" width="236" height="22" rx="4" fill="#fff" stroke="${cc}" stroke-width="1.5"/><text x="130" y="25" text-anchor="middle" font-size="11.5" font-weight="700" fill="${cc}" class="num">CG ${f1(e.cg)}% MAC  (${f1(e.fwd)} to ${a.aft}%)</text>`;
     $('fl-pitch').textContent = e.tailSit ? 'TAIL SITTING' : `${e.pitch >= 0 ? 'TAIL DOWN' : 'NOSE DOWN'} ${Math.abs(e.pitch).toFixed(1)}\u00B0`;
   }
@@ -163,7 +218,6 @@
       `<div class="stat${e.zOver ? ' bad' : ''}"><span class="k">Zero-Fuel Weight</span><b>${Wk(e.zfw).n}<small>${SimUI.wu()}</small></b><span class="eq">MZFW ${Wk(a.mzfw).main} &middot; ${Wk(e.zfw).alt}</span></div>` +
       `<div class="stat${cgBad ? ' bad' : ' ok'}"><span class="k">Centre of Gravity</span><b>${f1(e.cg)}<small>% MAC</small></b><span class="eq">Limits ${f1(e.fwd)} to ${a.aft}% MAC &middot; ${f1(e.cgArm)} m from nose</span></div>` +
       `<div class="stat${e.nose < 1.5 ? ' bad' : ''}"><span class="k">Nose Gear Load</span><b>${f1(e.nose)}<small>%</small></b><span class="eq">${e.nose <= 0 ? 'Aircraft sits on its tail' : 'Share of weight on the nose gear'}</span></div>`;
-    const row = (k, v, x = '') => `<tr><th>${k}</th><td>${v}</td><td>${f1(x)}</td><td></td></tr>`;
     let body = `<tr class="bew"><th>Operating empty weight</th><td>${Wk(a.oew).n}${SimUI.alt(Wk(a.oew).alt)}</td><td>${f1(a.oewArm)}</td><td>${fmt(a.oew * a.oewArm)}</td></tr>`;
     e.rows.filter(r => r.kind !== 'fuel').forEach(r => { body += `<tr class="${r.kg ? '' : 'zero'}"><th>${r.name}${r.kind === 'pax' ? ` <small>(${r.v} pax)</small>` : ''}</th><td>${Wk(r.kg).n}${SimUI.alt(Wk(r.kg).alt)}</td><td>${f1(r.arm)}</td><td>${fmt(r.mom)}</td></tr>`; });
     const fr = e.rows.find(r => r.kind === 'fuel');
@@ -178,7 +232,7 @@
       chk(wBad ? 'bad' : 'ok', 'Max Take-Off Weight', wBad ? 'EXCEEDED' : 'PASS', `${Wk(e.tow).main} / ${Wk(a.mtow).main}`, wBad ? `Over MTOW by ${Wk(e.tow - a.mtow).main} (${Wk(e.tow - a.mtow).alt})` : `${Wk(a.mtow - e.tow).main} remaining (${Wk(a.mtow - e.tow).alt})`) +
       chk(e.zOver ? 'bad' : 'ok', 'Max Zero-Fuel Weight', e.zOver ? 'EXCEEDED' : 'PASS', `${Wk(e.zfw).main} / ${Wk(a.mzfw).main}`, e.zOver ? `Over MZFW by ${Wk(e.zfw - a.mzfw).main} (${Wk(e.zfw - a.mzfw).alt})` : `${Wk(a.mzfw - e.zfw).main} remaining (${Wk(a.mzfw - e.zfw).alt})`) +
       chk(cgBad ? 'bad' : e.cgNear ? 'warn' : 'ok', 'CG Envelope Range', cgBad ? 'EXCEEDED' : e.cgNear ? 'NEAR LIMIT' : 'PASS', `${f1(e.fwd)} &le; ${f1(e.cg)} &le; ${a.aft}% MAC`, e.tailSit ? 'CG is behind the main gear' : e.cg > a.aft ? `${f1(e.cg - a.aft)} points aft of the limit` : e.cg < e.fwd ? `${f1(e.fwd - e.cg)} points forward of the limit` : `${f1(Math.min(e.cg - e.fwd, a.aft - e.cg))} points from the nearest limit`) +
-      chk(e.over.length ? 'bad' : 'ok', 'Seat and Hold Limits', e.over.length ? 'EXCEEDED' : 'PASS', e.over.length ? `Exceeded: ${e.over.join(', ')}` : 'Within all limits', `${e.pax} of ${a.seats} seats, ${Wk(e.cargoKg).main} (${Wk(e.cargoKg).alt}) cargo`) +
+      chk(e.over.length ? 'bad' : 'ok', 'Seat and Hold Limits', e.over.length ? 'EXCEEDED' : 'PASS', `${e.pax} of ${a.seats} seats, ${Wk(e.cargoKg).main} (${Wk(e.cargoKg).alt}) cargo`, e.over.length ? `Exceeded: ${e.over.join(', ')}` : 'Within all limits') +
       chk(tCls, `Take-off on ${S.rwy.id}`, tTxt, sim.tofl ? `${SimUI.D(sim.tofl).main} of ${SimUI.D(R).main}` : `Runway ${SimUI.D(R).main}`, sim.code === 'ok' ? `${SimUI.D(sim.tofl).alt} of ${SimUI.D(R).alt}; uses ${Math.round(sim.tofl / R * 100)}% of the runway; VR ${Math.round(sim.sp.vr * KT)} kt` : 'See the takeoff simulation') +
       chk(e.tailSit ? 'bad' : e.pitch > a.tailAngle * .5 ? 'warn' : 'ok', 'Ground Attitude', e.tailSit ? 'TAIL SIT' : e.pitch > a.tailAngle * .5 ? 'TAIL LOW' : 'NOMINAL', `${e.pitch >= 0 ? 'Tail down ' : 'Nose down '}${Math.abs(e.pitch).toFixed(1)}\u00B0`, `Tail clears the ground up to ${a.tailAngle}\u00B0 of rotation`);
     renderChart(e);
@@ -228,24 +282,19 @@
 
   function worldMarkup(t, R, pre = 'fs-') {
     const W = m => (m * WS).toFixed(1), T = TOD[t], G = GROUND, end = R + 1400, wx = m => m * WS;
-    // grass beyond both ends of the runway, with mowing stripes; concrete apron in front of the terminal
     let o = `<rect x="${W(-1800)}" y="${G}" width="${W(1800 - 80)}" height="25" fill="${T.grass}"/><rect x="${W(R)}" y="${G}" width="${W(end - R + 1800)}" height="25" fill="${T.grass}"/>`;
     for (let d = R; d < end + 1800; d += 160) o += `<rect x="${W(d)}" y="${G}" width="${W(80)}" height="25" fill="${T.grass2}" opacity=".55"/>`;
     o += `<rect x="${W(-560)}" y="${G}" width="${W(480)}" height="25" fill="${T.apron}"/><path d="M${W(-560)} ${G + 12} H${W(-80)}" stroke="#E7C646" stroke-width="1.6" stroke-dasharray="${W(30)} ${W(14)}" opacity=".85"/>`;
-    // runway: threshold bars, touchdown-zone bars, centreline, skid marks
     for (let k = 0; k < 4; k++) { const ky = G + 5 + k * 4.5; o += `<rect x="${W(8)}" y="${ky}" width="14" height="2.2" fill="#F3F6FF" opacity=".85"/><rect x="${(R * WS - 22).toFixed(1)}" y="${ky}" width="14" height="2.2" fill="#F3F6FF" opacity=".85"/>`; }
     [[300, 3.6], [450, 3], [600, 2.4]].forEach(([d, h]) => { if (d < R - 300) o += `<rect x="${W(d)}" y="${G + 5}" width="${W(30)}" height="${h}" fill="#F3F6FF" opacity=".8"/><rect x="${W(d)}" y="${G + 15}" width="${W(30)}" height="${h}" fill="#F3F6FF" opacity=".8"/>`; });
     o += `<rect x="${W(380)}" y="${G + 8}" width="${W(140)}" height="2.5" fill="#0B1220" opacity=".16"/><rect x="${W(400)}" y="${G + 16}" width="${W(110)}" height="2.5" fill="#0B1220" opacity=".16"/>`;
     o += `<path d="M${W(40)} ${G + 13} H${W(R - 40)}" stroke="#F3F6FF" stroke-width="2" stroke-dasharray="${W(24)} ${W(16)}" opacity=".7"/>`;
-    // edge lights with a soft glow at night
     for (let d = 20; d < R; d += 100) {
       o += `<rect x="${(d * WS - 2.5).toFixed(1)}" y="${G - 2}" width="5" height="2" fill="#0F172A"/><path d="M${W(d)} ${G - 2} v-3.5" stroke="#0F172A" stroke-width="1.5"/><circle cx="${W(d)}" cy="${G - 6.5}" r="2.4" fill="#FDE047" stroke="#0F172A" stroke-width=".8"/>`;
       if (T.lit) o += `<circle cx="${W(d)}" cy="${G - 6.5}" r="7" fill="#FFE9A6" opacity=".28"/>`;
     }
     o += `<rect x="${W(R)}" y="${G - 4}" width="5" height="29" fill="#D9483B"/>`;
-    // trees along the far end
     for (let d = R + 320; d < end; d += 70) { const rr = 10 + (d % 5); o += `<rect x="${(d * WS - 2).toFixed(1)}" y="${G - 14}" width="4" height="14" fill="#3F2F25"/><circle cx="${W(d)}" cy="${G - 24}" r="${rr}" fill="${t === 'night' ? '#0E2216' : '#3E7A45'}"/><circle cx="${(d * WS - 3).toFixed(1)}" cy="${(G - 27).toFixed(1)}" r="${(rr * .55).toFixed(1)}" fill="${t === 'night' ? '#14301F' : '#55935A'}" opacity=".7"/>`; }
-    // terminal: body, roof canopy, window band with mullions, two jet bridges, sign
     const tx0 = -430, tw = 350, th = 62, bx = wx(tx0), bw = wx(tw);
     o += `<rect x="${bx.toFixed(1)}" y="${G - th}" width="${bw.toFixed(1)}" height="${th}" fill="${T.term}"/><rect x="${bx.toFixed(1)}" y="${G - 14}" width="${bw.toFixed(1)}" height="14" fill="${T.term2}"/>`;
     o += `<path d="M${(bx - 6).toFixed(1)} ${G - th} H${(bx + bw + 6).toFixed(1)} l-5 -8 H${(bx + 5).toFixed(1)} z" fill="${T.roof}"/>`;
@@ -254,11 +303,9 @@
     for (let i = 0; i <= 4; i++) o += `<rect x="${(bx + 4 + i * (bw - 8) / 4 - 1.5).toFixed(1)}" y="${G - th}" width="3" height="${th}" fill="${T.term2}" opacity=".7"/>`;
     [-300, -190].forEach(d => { o += `<rect x="${wx(d).toFixed(1)}" y="${G - 30}" width="${wx(42).toFixed(1)}" height="7" fill="${T.roof}"/><rect x="${(wx(d) + wx(42) - 4).toFixed(1)}" y="${G - 30}" width="4" height="30" fill="${T.roof}"/>`; });
     o += `<text x="${(bx + bw / 2).toFixed(1)}" y="${G - th + 9}" text-anchor="middle" font-family="Archivo, Segoe UI, sans-serif" font-weight="800" font-size="9" letter-spacing="2.5" fill="${T.text}">NAIA TERMINAL 3</text>`;
-    // control tower
     const tw0 = wx(200);
     o += `<path d="M${(tw0 - 7).toFixed(1)} ${G} L${(tw0 - 4).toFixed(1)} ${G - 108} H${(tw0 + 4).toFixed(1)} L${(tw0 + 7).toFixed(1)} ${G} z" fill="${T.term}"/><path d="M${(tw0 - 20).toFixed(1)} ${G - 118} H${(tw0 + 20).toFixed(1)} l-4 -18 H${(tw0 - 16).toFixed(1)} z" fill="${T.glass}"/><rect x="${(tw0 - 23).toFixed(1)}" y="${G - 122}" width="46" height="6" rx="2" fill="${T.roof}"/><path d="M${tw0.toFixed(1)} ${G - 122} v-14" stroke="${T.roof}" stroke-width="1.5"/>`;
     if (T.lit) { o += `<circle cx="${tw0.toFixed(1)}" cy="${G - 138}" r="3" fill="#FF6A5A"/><circle cx="${tw0.toFixed(1)}" cy="${G - 138}" r="8" fill="#FF6A5A" opacity=".25"/>`; }
-    // runway distance ruler (shown while the aircraft is rolling)
     let r = `<path d="M${W(-1800)} 505 H${W(end + 1800)}" stroke="#fff"/>`;
     const lab = R > 1200 ? 500 : 100;
     for (let d = -1500; d <= end + 1500; d += 100) if (d >= -1500) r += `<path d="M${W(d)} ${d % lab === 0 ? 498 : 501} V510" stroke="#fff"/>` + (d % lab === 0 && d >= 0 && d <= R + 1000 ? `<text x="${W(d)}" y="523" text-anchor="middle" font-size="11" fill="#fff" class="num">${fmt(d)}</text>` : '');
@@ -268,14 +315,14 @@
 
   function skyMarkup(t, gid = 'skg', flip) {
     const T = TOD[t], sx = flip ? 1000 - T.sun[1] : T.sun[1], sy = T.sun[2], sr = T.sun[3];
-    let o = `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${T.sky[0]}"/><stop offset=".62" stop-color="${T.sky[1]}"/><stop offset="1" stop-color="${T.sky[2]}"/></linearGradient>` +
+    let o = `<defs><linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${GROUND}"><stop offset="0" stop-color="${T.sky[0]}"/><stop offset=".62" stop-color="${T.sky[1]}"/><stop offset="1" stop-color="${T.sky[2]}"/></linearGradient>` +
       `<radialGradient id="${gid}s"><stop offset="0" stop-color="${T.sun[0]}" stop-opacity="${t === 'night' ? .35 : .85}"/><stop offset=".35" stop-color="${T.sun[0]}" stop-opacity="${t === 'night' ? .14 : .32}"/><stop offset="1" stop-color="${T.sun[0]}" stop-opacity="0"/></radialGradient></defs>` +
-      `<rect width="1000" height="${GROUND}" fill="url(#${gid})"/>`;
+      `<rect width="1000" height="540" fill="url(#${gid})"/>`;
     if (t === 'night') for (let i = 0; i < 60; i++) o += `<circle cx="${(i * 197) % 1000}" cy="${(i * 83) % 330 + 8}" r="${i % 5 ? .8 : 1.4}" fill="#fff" opacity="${.3 + (i % 4) * .16}"/>`;
     o += `<circle cx="${sx}" cy="${sy}" r="${sr * 5.5}" fill="url(#${gid}s)"/><circle cx="${sx}" cy="${sy}" r="${sr}" fill="${T.sun[0]}"/>`;
     return o;
   }
-  /* One 600-unit-wide tile of distant scenery: hills, clouds, and two rows of city buildings with a window rhythm. */
+
   function farTile(t) {
     const T = TOD[t], G = GROUND; let o = '';
     [[70, 120, 1], [250, 70, .8], [430, 150, 1.1], [560, 96, .7]].forEach(([x, y, s]) => {
@@ -295,30 +342,40 @@
     return o;
   }
 
-  /* The takeoff backdrop (sky, skyline, ground, runway, NAIA terminal, distance ruler). Both the airliner and the Cessna
-     pages draw it with this and move it with baseFrame, so the two scenes are the same picture. */
+  function highClouds(t) {
+    const T = TOD[t]; let o = '';
+    [[90, -40, 1.1], [260, -150, .9], [420, -90, 1.2], [540, -220, .8], [160, -260, 1], [350, -10, .7]].forEach(([x, y, s]) => {
+      o += `<g opacity="${T.cloudO * .9}" fill="${T.cloud}"><ellipse cx="${x}" cy="${y}" rx="${50 * s}" ry="${10 * s}"/><ellipse cx="${x - 28 * s}" cy="${y + 3 * s}" rx="${30 * s}" ry="${8 * s}"/><ellipse cx="${x + 30 * s}" cy="${y + 4 * s}" rx="${32 * s}" ry="${7 * s}"/><ellipse cx="${x + 4 * s}" cy="${y - 8 * s}" rx="${26 * s}" ry="${9 * s}"/></g>`;
+    });
+    return o;
+  }
+
   function sceneBase(t, R, pre, flip, statics = '') {
-    const G = GROUND, T = TOD[t]; let tiles = ''; for (let i = 0; i < 4; i++) tiles += `<g transform="translate(${i * 600} 0)">${farTile(t)}</g>`;
-    return skyMarkup(t, pre + 'sky', flip) + `<g id="${pre}far">${tiles}</g>` +
+    const G = GROUND, T = TOD[t]; let tiles = '', hi = ''; for (let i = 0; i < 4; i++) { tiles += `<g transform="translate(${i * 600} 0)">${farTile(t)}</g>`; hi += `<g transform="translate(${i * 600} 0)">${highClouds(t)}</g>`; }
+    return skyMarkup(t, pre + 'sky', flip) + `<g id="${pre}hc">${hi}</g><g id="${pre}far">${tiles}</g>` +
       `<defs><linearGradient id="${pre}hz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${T.hz}" stop-opacity="0"/><stop offset="1" stop-color="${T.hz}" stop-opacity=".75"/></linearGradient>` +
       `<linearGradient id="${pre}as" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${T.asph[0]}"/><stop offset="1" stop-color="${T.asph[1]}"/></linearGradient></defs>` +
-      `<rect y="${G - 78}" width="1000" height="78" fill="url(#${pre}hz)"/>` +
+      `<rect id="${pre}hzr" y="${G - 78}" width="1000" height="78" fill="url(#${pre}hz)"/>` +
       `<g id="${pre}gnd"><rect y="${G}" width="1000" height="90" fill="#1E293B"/><rect y="${G}" width="1000" height="25" fill="url(#${pre}as)"/><rect y="${G + 25}" width="1000" height="5" fill="#4D8B3E"/>` +
       `<g id="${pre}world">${worldMarkup(t, R, pre)}</g><path d="M0 ${G + 2} H1000 M0 ${G + 23.5} H1000" stroke="#F3F6FF" stroke-width="1.2" opacity=".85" id="${pre}edge"/>` +
-      `<g id="${pre}static">${statics}</g><text id="${pre}runlbl" x="700" y="537" text-anchor="middle" font-size="11" fill="#fff" style="display:none">RUNWAY DISTANCE (m)</text></g>` +
-      `<path d="M0 ${G} H1000" stroke="${INK}" stroke-width="1.5"/>`;
+      `<g id="${pre}static">${statics}</g><text id="${pre}runlbl" x="700" y="537" text-anchor="middle" font-size="11" fill="#fff" style="display:none">RUNWAY DISTANCE (m)</text><path d="M0 ${G} H1000" stroke="${INK}" stroke-width="1.5"/></g>`;
   }
-  /* Scrolls the backdrop for one frame; returns how far the aircraft has risen and how far the ground has dropped. */
+
   function baseFrame(pre, fr, PIVX, idle) {
     const lift = Math.min(fr.h * 5, 160), shift = Math.max(0, fr.h * 5 - 160), q = id => document.getElementById(pre + id);
     q('world').setAttribute('transform', `translate(${(PIVX - fr.x * WS).toFixed(1)} 0)`);
     q('gnd').setAttribute('transform', `translate(0 ${shift.toFixed(1)})`);
-    q('far').setAttribute('transform', `translate(${(-(fr.x * WS * .05) % 600).toFixed(1)} ${(shift * .6).toFixed(1)})`);
+    const fade = Math.max(0, 1 - shift / 260), sx = -(fr.x * WS * .05) % 600;
+    q('far').setAttribute('transform', `translate(${sx.toFixed(1)} ${shift.toFixed(1)})`); q('far').style.opacity = fade.toFixed(3);
+    q('hzr').setAttribute('transform', `translate(0 ${shift.toFixed(1)})`); q('hzr').style.opacity = fade.toFixed(3);
+    q('hc').setAttribute('transform', `translate(${(sx * 1.6 % 600).toFixed(1)} ${(shift * .55).toFixed(1)})`);
     q('static').style.display = idle ? '' : 'none'; q('wr').style.display = idle ? 'none' : ''; q('runlbl').style.display = idle ? 'none' : '';
     return { lift, shift };
   }
+
   window.FleetScene = { TOD, skyMarkup, farTile, sceneBase, baseFrame, WS, tod: 'day' };
   const SC = { p: null, ps: 1, left: 0, PIVX: 0 };
+
   function buildSim() {
     const a = S.ac, p = a.__p, t = S.tod, R = S.rwy.len, G = GROUND, T = TOD[t];
     SC.p = p; SC.ps = Math.min(800 / p.L, 255 / p.Htot); SC.left = (1000 - p.L * SC.ps) / 2; SC.PIVX = SC.left + p.pivot * SC.ps;
@@ -381,18 +438,27 @@
     SimUI.outcome('fl', cls, b, h, t);
   }
 
-  function stopSim() { if (loopH) loopH.stop(); loopH = null; S.running = false; S.run = null; const s = $('fl-start'); if (s) { s.disabled = false; s.textContent = 'Start takeoff'; } }
+  function clearEnd() { const n = $('fs-end'); if (n) n.remove(); }
+  function showEnd(e, run) {
+    clearEnd(); const o = $('fl-out'); if (!o) return;
+    const cls = o.className.replace('chk', '').trim().split(/\s+/)[0] || 'ok', badge = $('fl-outb').textContent, head = $('fl-outh').textContent;
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.id = 'fs-end'; g.innerHTML = SimUI.endBanner(cls, badge, head); $('fl-sim').appendChild(g);
+  }
+  function stopSim() { clearEnd(); if (loopH) loopH.stop(); loopH = null; S.running = false; S.run = null; const s = $('fl-start'); if (s) { s.disabled = false; s.textContent = 'Start takeoff'; } }
   function resetSim() { stopSim(); if (!S.ac) return; drawFrame({ x: 0, h: 0, pitch: S.ev.pitch, v: 0, phase: 'idle', tail: false, t: 0 }); hudSet({ x: 0, v: 0, h: 0, pitch: S.ev.pitch }, null); outcome(S.ev, null); }
 
   function startSim() {
     const e = S.ev, a = S.ac, R = S.rwy.len;
     stopSim();
-    if (e.tailSit) { outcome(e, null); drawFrame({ x: 0, h: 0, pitch: e.pitch, v: 0, phase: 'idle', tail: true, t: 0 }); return; }
+    const blocked = (b, h, t) => { SimUI.outcome('fl', 'bad', b, h, t); showEnd(); };
+    if (!a.zones.some(z => z.kind !== 'fuel' && (S.loads[z.id] || 0) > 0)) return blocked('NO PAYLOAD', 'Add passengers or cargo before takeoff', 'The aircraft has nothing on board to carry. Drag a payload block onto a zone or type an amount first.');
+    if (!a.zones.some(z => z.kind === 'fuel' && (S.loads[z.id] || 0) > 0)) return blocked('NO FUEL', 'Add fuel before takeoff', 'The engines will not run without fuel on board.');
+    if (e.tailSit) { outcome(e, null); drawFrame({ x: 0, h: 0, pitch: e.pitch, v: 0, phase: 'idle', tail: true, t: 0 }); $('fl-outb').textContent = 'TAIL SIT'; $('fl-out').className = 'chk bad'; $('fl-outb').className = 'chk-badge bad'; showEnd(); return; }
     const run = TakeoffSim.run(a, { mass: e.tow, mtow: a.mtow, doom: e.zfw > a.mzfw * 1.02 || e.over.length > 0, cgPct: e.cg, fwdLim: e.fwd, aftLim: e.aft, rwy: R, frames: true });
     SimUI.outcome('fl', 'warn', 'RUNNING', 'Takeoff in progress', '');
     S.run = run; S.running = true; $('fl-start').disabled = true; $('fl-start').textContent = 'Running';
     loopH = SimUI.loop({ frames: run.frames, speed: SPEEDUP, draw: drawFrame, hud: fr => hudSet(fr, run), alive: () => S.running,
-      done: l => { drawFrame(l); hudSet(l, run); outcome(e, run); S.running = false; $('fl-start').disabled = false; $('fl-start').textContent = 'Run again'; loopH = null; } });
+      done: l => { drawFrame(l); hudSet(l, run); outcome(e, run); showEnd(e, run); S.running = false; $('fl-start').disabled = false; $('fl-start').textContent = 'Run again'; loopH = null; } });
     if (reduce) loopH.finish();
   }
 
@@ -502,7 +568,7 @@
       ['cargo', 'fuel'].forEach(q => { const i = document.querySelector(`[data-fbw="${q}"]`); const v = parseFloat(i.value); if (v > 0) i.value = +(v * k).toFixed(1); i.placeholder = SimUI.wu(); i.setAttribute('aria-label', `${{ cargo: 'Cargo', fuel: 'Fuel' }[q]} block amount in ${word}`); });
       buildRows(); render();
     });
-    document.addEventListener('change', ev => {                       // temperature / elevation inputs (airliner and Cessna panels share them)
+    document.addEventListener('change', ev => {
       const el = ev.target; if (!el.classList || !el.classList.contains('cd')) return;
       const t = el.classList.contains('cd-t'), lim = t ? [-20, 50] : [0, 9000];
       const v = Math.max(lim[0], Math.min(lim[1], Number(el.value) || 0));
@@ -515,7 +581,7 @@
     $('fl-tod').addEventListener('click', e => {
       const b = e.target.closest('[data-t]'); if (!b) return; FleetScene.tod = b.dataset.t; window.dispatchEvent(new Event('tod-change'));
     });
-    window.addEventListener('tod-change', () => {                    // the airliner and Cessna scenes share one time of day
+    window.addEventListener('tod-change', () => {
       S.tod = FleetScene.tod;
       document.querySelectorAll('.fl-tod button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.t === S.tod)));
       if ($('fleet') && $('fleet').offsetParent) { stopSim(); buildSim(); render(); }
@@ -523,6 +589,12 @@
     initDrop();
     $('fl-start').addEventListener('click', startSim);
     $('fl-reset').addEventListener('click', resetSim);
+    $('flOpenLoadSheetBtn').addEventListener('click', () => {
+      if (!S.ac) return;
+      if (typeof LoadSheet !== 'undefined' && typeof LoadSheet.open === 'function') {
+        LoadSheet.open(S.ac, S.loads, { rwyLen: S.rwy.len, rwyId: S.rwy.id });
+      }
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

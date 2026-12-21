@@ -14,10 +14,7 @@ const ICONS = {
   cargo: '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5"/><path d="M12 12v9"/>',
   fuel: '<path d="M12 3s6 6.2 6 10.5A6 6 0 0 1 6 13.5C6 9.2 12 3 12 3z"/>'
 };
-const ICON_OF = {
-  crew: 'crew', pax: 'pax', fwd: 'cargo', aft: 'cargo', fuel: 'fuel',
-  pf: 'pax', pm: 'pax', pa: 'pax', cf: 'cargo', ca: 'cargo', cb: 'cargo'
-};
+const ICON_OF = { crew: 'crew', pax: 'pax', fwd: 'cargo', aft: 'cargo', fuel: 'fuel' };
 const icon = (k, attrs = 'class="ico"') => `<svg ${attrs} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
 
 /* Grow a number box to fit what is typed (monospace, so characters have equal width). */
@@ -78,15 +75,14 @@ const View = {
     let air = drawAircraft(ac, X, Y, s);
     air += line(X(-36), ay, X(200), ay, { stroke: NAVY, 'stroke-dasharray': '10 3 2 3' });
 
+    /* Load stations are boxes on the aircraft at their real positions. They are small, so they use the compact layout
+       (icon, name, weight; the arm is in the manifest) and the text is sized to fit inside each box. */
     let zones = '', ticks = '';
     ZONES.forEach(z => {
-      const [x0, y0, x1, y1] = g.zones[z.id], x = X(x0), y = Y(y1), W = X(x1) - x, H = Y(y0) - y, cx = x + W / 2, small = W < 75;
-      const isCrew = z.id === 'crew', isFuel = z.id === 'fuel';
-      const [dyLbl, dyArm, dyWt] = isCrew ? [21, 31, 42] : isFuel ? [22, 34, 47] : [26, 41, 57];
-      const ty = isCrew ? y + 3 : isFuel ? y + 3 : Math.max(y + 4, Math.min(y + (H - dyWt) / 2, ay - dyWt - 11));
+      const [x0, y0, x1, y1] = g.zones[z.id], x = X(x0), y = Y(y1), W = X(x1) - x, H = Y(y0) - y;
       zones += ZoneBox.svg({ cls: 'zone', attrs: { 'data-zone': z.id, tabindex: 0, role: 'button' }, x, y, w: W, h: H, icon: ICON_OF[z.id], label: g.labels[z.id],
-        arm: `ARM ${fmt(ac.arms[z.id], 1)} in`, wt: '', wtCls: 'num zw', ty, dy: [dyLbl, dyArm, dyWt], small });
-      if (!isFuel) ticks += tag('circle', { cx: X(ac.arms[z.id]), cy: ay, r: 3, fill: NAVY, stroke: '#fff', 'pointer-events': 'none' });
+        arm: `ARM ${fmt(ac.arms[z.id], 1)} in`, wt: '', wtCls: 'num zw', compact: true, limit: ay - 6 });
+      if (z.id !== 'fuel') ticks += tag('circle', { cx: X(ac.arms[z.id]), cy: ay, r: 3, fill: NAVY, stroke: '#fff', 'pointer-events': 'none' });
     });
 
     /* Render zones first, then sleek CG range bar, station pins, and compact CG pointer on top */

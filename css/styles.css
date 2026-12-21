@@ -729,33 +729,51 @@ tr.over {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
-  padding-top: 10px;
+  gap: 10px 16px;
+  padding: 10px 0 2px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
 }
 
 .orbit-lbl {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1 1 220px;
+  flex: 1 1 240px;
+  min-width: 0;
   font-size: 12px;
   font-weight: 600;
   color: var(--ink);
+  white-space: nowrap;
 }
 
 .orbit-lbl input[type="range"] {
-  flex: 1 1 140px;
+  flex: 1 1 120px;
+  min-width: 80px;
   max-width: 240px;
   accent-color: var(--navy);
 }
 
+.orbit-lbl span,
+.orbit-lbl output,
+#orbitVal {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .cam-presets {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
 .cam-presets button {
+  flex: 0 0 auto;
+  white-space: nowrap;
   min-height: 30px;
   padding: 4px 9px;
   font-size: 12px;
@@ -1433,12 +1451,30 @@ tr.over {
   }
 
   .ctrl3d {
-    gap: 8px;
-    padding-top: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding-top: 2px;
+  }
+
+  .orbit-lbl {
+    flex: 0 0 auto;
+    width: 100%;
+    white-space: normal;
   }
 
   .orbit-lbl input[type="range"] {
+    flex: 1 1 auto;
+    max-width: none;
     min-height: 32px;
+  }
+
+  .cam-presets {
+    width: 100%;
+  }
+
+  .cam-presets button {
+    flex: 1 1 calc(50% - 3px);
   }
 
   .hud3d {
@@ -1882,8 +1918,6 @@ tr.over {
   }
 }
 
-
-
 /* ================= Livery layer (refined: deep cobalt, pearl panels, pinstripe cheat-lines) ================= */
 :root { --gold: #E3B23C; --verm: #D9483B; --cobalt: #0E2A8C; --cobalt-deep: #07143F; --pearl: #FBFCFE; --display: 'Archivo', 'Segoe UI', system-ui, sans-serif; --ease: cubic-bezier(.16, 1, .3, 1); }
 html { scroll-behavior: smooth; scroll-padding-top: 64px; }
@@ -1974,7 +2008,6 @@ h3.sub { font-family: var(--display); font-weight: 700; font-stretch: 105%; }
   html { scroll-behavior: auto; }
   .js .reveal { transition: none; }
 }
-
 
 /* ================= Section chrome: fuselage panels ================= */
 .panel > h2 { position: relative; margin: 0 0 18px; padding: 15px 22px 17px; background: var(--cobalt-deep); color: #fff; font: 700 13px/1.2 var(--display); font-stretch: 108%; letter-spacing: .1em; border: 0; }
@@ -2104,12 +2137,6 @@ body, #bay { background: var(--bay); }
 
 /* Avionics unit: aluminium bezel, screws, pale LCD screen */
 .panel { position: relative; overflow: visible; background: var(--screen); border: 12px solid var(--bezel); border-radius: 16px; box-shadow: inset 0 0 0 1px #AEB6C2, 0 0 0 1px #98A2B1, 0 1px 0 1px var(--bezel-hi), 0 16px 30px rgba(20, 30, 60, .22); }
-.panel::after { content: ""; position: absolute; inset: -12px; pointer-events: none; border-radius: 16px;
-  background:
-    radial-gradient(circle at 38% 38%, #FFFFFF 0 1.5px, #C2C9D4 3.5px, #8A94A4 5px, transparent 5.4px) left 3px top 3px / 12px 12px no-repeat,
-    radial-gradient(circle at 38% 38%, #FFFFFF 0 1.5px, #C2C9D4 3.5px, #8A94A4 5px, transparent 5.4px) right 3px top 3px / 12px 12px no-repeat,
-    radial-gradient(circle at 38% 38%, #FFFFFF 0 1.5px, #C2C9D4 3.5px, #8A94A4 5px, transparent 5.4px) left 3px bottom 3px / 12px 12px no-repeat,
-    radial-gradient(circle at 38% 38%, #FFFFFF 0 1.5px, #C2C9D4 3.5px, #8A94A4 5px, transparent 5.4px) right 3px bottom 3px / 12px 12px no-repeat; }
 .panel > h2 { display: flex; align-items: center; justify-content: flex-start; gap: 10px; margin: 0 0 18px; padding: 12px 18px; background: linear-gradient(#F3F5F8, #DCE1E9); color: var(--cobalt-deep); font: 700 12px/1.2 var(--sans); letter-spacing: .2em; border: 0; border-bottom: 1px solid #AEB6C2; box-shadow: inset 0 1px 0 #fff; }
 .panel > h2::before { display: block; content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #E8FFF1, #27B866 55%, #0E7A40); border: 1px solid #0B5A2B; }
 .panel > h2::after { display: none; }
@@ -2181,7 +2208,6 @@ body, #bay { background: var(--bay); }
 }
 @media (max-width: 700px) {
   .panel { border-width: 8px; border-radius: 12px; }
-  .panel::after { inset: -8px; background-size: 10px 10px; }
   .panel > :not(h2) { margin-left: 12px; margin-right: 12px; }
   .panel > h2 { padding: 11px 12px; letter-spacing: .14em; }
   .panel > :last-child { margin-bottom: 12px; }
@@ -2196,10 +2222,7 @@ body, #bay { background: var(--bay); }
   .analysis .calc table.wb thead th { font-size: 10px; letter-spacing: 0; }
 }
 
-
 /* ================= Dark mode: [data-theme="dark"] on <html> ================= */
-
-/* ---- Dark theme: nav, hero, footer, theme toggle ---- */
 :root { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 .sky .rw { fill: #2B3550; }
@@ -2254,15 +2277,6 @@ body, #bay { background: var(--bay); }
   position: relative; overflow: visible; color: var(--ink);
   background: var(--screen); border: 12px solid var(--bezel); border-radius: 16px;
   box-shadow: inset 0 0 0 1px #050607, 0 0 0 1px #050607, 0 1px 0 1px var(--bezel-hi), 0 18px 36px rgba(0, 0, 0, .55);
-}
-:root[data-theme="dark"] .panel::after {
-  content: ""; position: absolute; inset: -12px; pointer-events: none; border-radius: 16px;
-  background:
-    radial-gradient(circle at 50% 50%, transparent 0 1px, #0A0D12 1.2px 1.7px, transparent 2px) 6px 6px / 12px 12px no-repeat,
-    radial-gradient(circle at 35% 35%, #9AA3B2 0 2px, #4A5260 4px, #2A303A 5px, transparent 5.4px) left 3px top 3px / 12px 12px no-repeat,
-    radial-gradient(circle at 35% 35%, #9AA3B2 0 2px, #4A5260 4px, #2A303A 5px, transparent 5.4px) right 3px top 3px / 12px 12px no-repeat,
-    radial-gradient(circle at 35% 35%, #9AA3B2 0 2px, #4A5260 4px, #2A303A 5px, transparent 5.4px) left 3px bottom 3px / 12px 12px no-repeat,
-    radial-gradient(circle at 35% 35%, #9AA3B2 0 2px, #4A5260 4px, #2A303A 5px, transparent 5.4px) right 3px bottom 3px / 12px 12px no-repeat;
 }
 :root[data-theme="dark"] .panel > h2 { margin: 0 0 18px; padding: 12px 18px; background: linear-gradient(#2A2F36, #1F2328); color: #DDE3EE; font: 700 12px/1.2 var(--sans); letter-spacing: .2em; border: 0; border-bottom: 1px solid #050607; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); display: flex; align-items: center; gap: 10px; }
 :root[data-theme="dark"] .panel > h2::before { display: block; content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #D9FFE6, #27B866 55%, #0E5A30); border: 1px solid #050607; }
@@ -2366,7 +2380,6 @@ body, #bay { background: var(--bay); }
 }
 @media (max-width: 700px) {
 :root[data-theme="dark"] .panel { border-width: 8px; border-radius: 12px; }
-:root[data-theme="dark"] .panel::after { inset: -8px; background-size: 10px 10px; }
 :root[data-theme="dark"] .panel > :not(h2) { margin-left: 12px; margin-right: 12px; }
 :root[data-theme="dark"] .panel > h2 { padding: 11px 12px; letter-spacing: .14em; }
 :root[data-theme="dark"] .panel > :last-child { margin-bottom: 12px; }
@@ -2396,7 +2409,6 @@ body, #bay { background: var(--bay); }
   .status { background: var(--bay); }
   :root[data-theme="dark"] .status { background: var(--panel-bg); }
 }
-
 
 /* ---- Dark refinement: neutral graphite, one accent (livery cobalt), colour only where it means something ---- */
 :root[data-theme="dark"] { --accent: #7C9BFF; --accent-strong: #3F63D8; --glass-green: #7DD69C; --glass-red: #F0847A; --amber: #E0A93B; }
@@ -2464,4 +2476,228 @@ body, #bay { background: var(--bay); }
     radial-gradient(circle at 50% 50%, #C9D0DB 0 .6px, #8B94A3 1.6px, #4A525F 2.8px, #14171B 3.2px, transparent 3.5px) right 1.5px top 1.5px / 10px 10px no-repeat,
     radial-gradient(circle at 50% 50%, #C9D0DB 0 .6px, #8B94A3 1.6px, #4A525F 2.8px, #14171B 3.2px, transparent 3.5px) left 1.5px bottom 1.5px / 10px 10px no-repeat,
     radial-gradient(circle at 50% 50%, #C9D0DB 0 .6px, #8B94A3 1.6px, #4A525F 2.8px, #14171B 3.2px, transparent 3.5px) right 1.5px bottom 1.5px / 10px 10px no-repeat; }
+}
+
+/* Extra breathing room and safe clearance below Orbit Angle & camera presets */
+.ctrl3d {
+  padding: 12px 0 14px;
+  margin-bottom: 6px;
+  gap: 12px 16px;
+}
+
+.cam-presets {
+  gap: 8px;
+}
+
+.cam-presets button {
+  min-height: 36px;
+  padding: 6px 12px;
+  line-height: 1.2;
+}
+
+.panel > .ctrl3d:last-child {
+  margin-bottom: 24px;
+}
+
+@media (max-width: 700px) {
+  .ctrl3d {
+    padding: 12px 0 16px;
+    margin-bottom: 10px;
+  }
+
+  .panel > .ctrl3d:last-child {
+    margin-bottom: 22px;
+  }
+}
+
+/* Proper corner + mid-edge rivets on avionics panels */
+.panel {
+  overflow: visible;
+}
+
+.panel::before,
+.panel::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  pointer-events: none;
+  border-radius: 16px;
+}
+
+/* Corner rivets */
+.panel::after {
+  background:
+    radial-gradient(circle at 50% 50%, #FFFFFF 0 .7px, #D3D9E2 1.7px, #8E98A8 2.9px, #5A6475 3.4px, transparent 3.8px) left 3px top 3px / 12px 12px no-repeat,
+    radial-gradient(circle at 50% 50%, #FFFFFF 0 .7px, #D3D9E2 1.7px, #8E98A8 2.9px, #5A6475 3.4px, transparent 3.8px) right 3px top 3px / 12px 12px no-repeat,
+    radial-gradient(circle at 50% 50%, #FFFFFF 0 .7px, #D3D9E2 1.7px, #8E98A8 2.9px, #5A6475 3.4px, transparent 3.8px) left 3px bottom 3px / 12px 12px no-repeat,
+    radial-gradient(circle at 50% 50%, #FFFFFF 0 .7px, #D3D9E2 1.7px, #8E98A8 2.9px, #5A6475 3.4px, transparent 3.8px) right 3px bottom 3px / 12px 12px no-repeat;
+}
+
+/* Mid-span bezel rivets on wider viewports */
+@media (min-width: 701px) {
+  .panel::before {
+    background:
+      radial-gradient(circle at 50% 50%, #FFFFFF 0 .6px, #CFD6E0 1.5px, #8E98A8 2.6px, transparent 3.2px) 50% 3px / 10px 10px no-repeat,
+      radial-gradient(circle at 50% 50%, #FFFFFF 0 .6px, #CFD6E0 1.5px, #8E98A8 2.6px, transparent 3.2px) 50% calc(100% - 3px) / 10px 10px no-repeat;
+  }
+}
+
+:root[data-theme="dark"] .panel::after {
+  background:
+    radial-gradient(circle at 50% 50%, #D5DCE6 0 .7px, #8B94A3 1.7px, #4A525F 2.9px, #121519 3.4px, transparent 3.8px) left 3px top 3px / 12px 12px no-repeat,
+    radial-gradient(circle at 50% 50%, #D5DCE6 0 .7px, #8B94A3 1.7px, #4A525F 2.9px, #121519 3.4px, transparent 3.8px) right 3px top 3px / 12px 12px no-repeat,
+    radial-gradient(circle at 50% 50%, #D5DCE6 0 .7px, #8B94A3 1.7px, #4A525F 2.9px, #121519 3.4px, transparent 3.8px) left 3px bottom 3px / 12px 12px no-repeat,
+    radial-gradient(circle at 50% 50%, #D5DCE6 0 .7px, #8B94A3 1.7px, #4A525F 2.9px, #121519 3.4px, transparent 3.8px) right 3px bottom 3px / 12px 12px no-repeat;
+}
+
+:root[data-theme="dark"] .panel::before {
+  background:
+    radial-gradient(circle at 50% 50%, #C9D0DB 0 .6px, #7C8594 1.5px, #3E4652 2.6px, transparent 3.2px) 50% 3px / 10px 10px no-repeat,
+    radial-gradient(circle at 50% 50%, #C9D0DB 0 .6px, #7C8594 1.5px, #3E4652 2.6px, transparent 3.2px) 50% calc(100% - 3px) / 10px 10px no-repeat;
+}
+
+/* Load Sheet Receipt button: match avionics push-button cap colors */
+.checks-footer .ls-open-btn,
+:is(.checks-footer, .panel, #bay, #fleet) :is(.ls-open-btn, [data-load-sheet], #loadSheetBtn, button[id*="receipt" i], button[class*="receipt" i]) {
+  background: linear-gradient(#FFFFFF, #E1E6ED) !important;
+  color: var(--cobalt-deep, #07143F) !important;
+  border: 1px solid #8C97A8 !important;
+  border-radius: 6px !important;
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 0 #98A2B1 !important;
+}
+
+.checks-footer .ls-open-btn:hover,
+:is(.checks-footer, .panel, #bay, #fleet) :is(.ls-open-btn, [data-load-sheet], #loadSheetBtn, button[id*="receipt" i], button[class*="receipt" i]):hover {
+  background: linear-gradient(#FFFFFF, #D3DBE7) !important;
+  border-color: #6B7587 !important;
+}
+
+:root[data-theme="dark"] .checks-footer .ls-open-btn,
+:root[data-theme="dark"] :is(.checks-footer, .panel, #bay, #fleet) :is(.ls-open-btn, [data-load-sheet], #loadSheetBtn, button[id*="receipt" i], button[class*="receipt" i]) {
+  background: linear-gradient(#2A2F36, #1F2328) !important;
+  color: #E9ECF0 !important;
+  border: 1px solid #06090D !important;
+  border-radius: 6px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 0 #06090D !important;
+}
+
+:root[data-theme="dark"] .checks-footer .ls-open-btn:hover,
+:root[data-theme="dark"] :is(.checks-footer, .panel, #bay, #fleet) :is(.ls-open-btn, [data-load-sheet], #loadSheetBtn, button[id*="receipt" i], button[class*="receipt" i]):hover {
+  background: linear-gradient(#30363E, #252A31) !important;
+  border-color: #06090D !important;
+}
+
+/* Four-corner rivets only + concentric bezel/screen cornering */
+.panel {
+  position: relative;
+  overflow: visible;
+  border-radius: 16px;
+}
+
+.panel::before {
+  background: none !important;
+  content: none !important;
+}
+
+.panel::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  pointer-events: none;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 50% 50%, #FFFFFF 0 .7px, #D5DCE6 1.7px, #8E98A8 2.9px, #586273 3.4px, transparent 3.9px) left 4px top 4px / 11px 11px no-repeat,
+    radial-gradient(circle at 50% 50%, #FFFFFF 0 .7px, #D5DCE6 1.7px, #8E98A8 2.9px, #586273 3.4px, transparent 3.9px) right 4px top 4px / 11px 11px no-repeat,
+    radial-gradient(circle at 50% 50%, #FFFFFF 0 .7px, #D5DCE6 1.7px, #8E98A8 2.9px, #586273 3.4px, transparent 3.9px) left 4px bottom 4px / 11px 11px no-repeat,
+    radial-gradient(circle at 50% 50%, #FFFFFF 0 .7px, #D5DCE6 1.7px, #8E98A8 2.9px, #586273 3.4px, transparent 3.9px) right 4px bottom 4px / 11px 11px no-repeat;
+}
+
+:root[data-theme="dark"] .panel::after {
+  background:
+    radial-gradient(circle at 50% 50%, #D8E0EA 0 .7px, #8B94A3 1.7px, #4A525F 2.9px, #111418 3.4px, transparent 3.9px) left 4px top 4px / 11px 11px no-repeat,
+    radial-gradient(circle at 50% 50%, #D8E0EA 0 .7px, #8B94A3 1.7px, #4A525F 2.9px, #111418 3.4px, transparent 3.9px) right 4px top 4px / 11px 11px no-repeat,
+    radial-gradient(circle at 50% 50%, #D8E0EA 0 .7px, #8B94A3 1.7px, #4A525F 2.9px, #111418 3.4px, transparent 3.9px) left 4px bottom 4px / 11px 11px no-repeat,
+    radial-gradient(circle at 50% 50%, #D8E0EA 0 .7px, #8B94A3 1.7px, #4A525F 2.9px, #111418 3.4px, transparent 3.9px) right 4px bottom 4px / 11px 11px no-repeat;
+}
+
+/* Align manifest zone icons cleanly next to the text block */
+.manifest tbody td:first-child {
+  position: static;
+  padding-left: 8px;
+}
+
+.manifest tbody td:first-child .zone-cell,
+.manifest tbody td:first-child > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.manifest tbody td:first-child .zn {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  line-height: 1.2;
+}
+
+.manifest tbody td:first-child .zn .ico {
+  position: static;
+  transform: none;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+}
+
+.manifest tbody td:first-child small {
+  margin-left: 40px;
+  margin-top: 3px;
+}
+
+/* Match inner manifest table corners to the avionics screen */
+.manifest table {
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.manifest thead th:first-child {
+  border-top-left-radius: 8px;
+}
+
+.manifest thead th:last-child {
+  border-top-right-radius: 8px;
+}
+
+.manifest tfoot td:first-child {
+  border-bottom-left-radius: 8px;
+}
+
+.manifest tfoot td:last-child {
+  border-bottom-right-radius: 8px;
+}
+
+@media (max-width: 700px) {
+  .panel {
+    border-width: 8px;
+    border-radius: 12px;
+  }
+
+  .panel::after {
+    inset: -8px;
+    border-radius: 12px;
+    background-size: 9px 9px, 9px 9px, 9px 9px, 9px 9px;
+    background-position: left 3px top 3px, right 3px top 3px, left 3px bottom 3px, right 3px bottom 3px;
+  }
+
+  .manifest tbody td:first-child {
+    padding-left: 0;
+  }
+
+  .manifest tbody td:first-child small {
+    margin-left: 40px;
+  }
 }

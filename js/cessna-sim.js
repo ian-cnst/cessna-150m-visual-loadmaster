@@ -110,7 +110,13 @@
     let ov = $('cx-world'); if (!ov) { ov = document.createElementNS(svgNS, 'g'); ov.id = 'cx-world'; air.parentNode.insertBefore(ov, air); }
     let sp = $('cx-sparks'); if (!sp) { sp = document.createElementNS(svgNS, 'g'); sp.id = 'cx-sparks'; air.appendChild(sp); }
     scene.classList.add('cx-run');
-    [...scene.children].forEach((n, i, a) => { if (n.tagName === 'text' && /MAIN GEAR/.test(n.textContent)) { n.classList.add('cx-gp'); if (a[i - 1]) a[i - 1].classList.add('cx-gp'); } });
+    [...scene.children].forEach((n, i, a) => {
+      const t = n.tagName;
+      if (t === 'text' && /MAIN GEAR/.test(n.textContent)) { n.classList.add('cx-gp'); if (a[i - 1]) a[i - 1].classList.add('cx-gp'); }
+      // the station ruler and datum line would sit on top of the runway-distance ruler while rolling
+      else if (t === 'text' && (/FUSELAGE STATION|DATUM STA/.test(n.textContent) || n.classList.contains('num'))) n.classList.add('cx-gp');
+      else if (t === 'line' && [8, 500, 505].includes(+n.getAttribute('y1'))) n.classList.add('cx-gp');
+    });
     if (!$('cw-fx')) ov.innerHTML = '<g id="cw-fx"></g>';
     backdrop();
     const { lift } = FleetScene.baseFrame('cb-', fr, Pm, false);
@@ -120,7 +126,15 @@
     $('cw-fx').innerHTML = fr.phase === 'crash' ? Array.from({ length: 10 }, (_, i) => `<circle cx="${(P - 90 + i * 20 + Math.random() * 12).toFixed(0)}" cy="${(GROUND - 8 - Math.random() * 36).toFixed(0)}" r="${(8 + Math.random() * 14).toFixed(0)}" fill="${i % 3 ? '#E8782A' : '#3A3A3A'}" opacity=".6"/>`).join('') : '';
     sp.innerHTML = fr.tail && fr.h < 1.5 ? Array.from({ length: 7 }, () => `<path d="M${tx.toFixed(1)} ${ty.toFixed(1)} l${(6 + Math.random() * 16).toFixed(1)} ${(Math.random() * 8 - 2).toFixed(1)}" stroke="#FFB938" stroke-width="1.8"/>`).join('') : '';
   }
+  function clearEnd() { const n = $('cx-end'); if (n) n.remove(); }
+  /* Drawn in screen coordinates inside the mirrored svg, like the backdrop. */
+  function showEnd() {
+    clearEnd(); const sc = $('scene'); if (!sc) return;
+    const cls = $('cx-out').className.replace('chk', '').trim().split(/\s+/)[0] || 'ok';
+    const g = document.createElementNS(svgNS, 'g'); g.id = 'cx-end'; g.innerHTML = `<g transform="translate(1000 0) scale(-1 1)">${SimUI.endBanner(cls, $('cx-outb').textContent, $('cx-outh').textContent)}</g>`; sc.appendChild(g);
+  }
   function restore() {
+    clearEnd();
     const sc = $('scene'); if (!sc) return;
     sc.classList.remove('cx-run'); const ov = $('cx-world'); if (ov) ov.innerHTML = ''; const sp = $('cx-sparks'); if (sp) sp.innerHTML = '';
     if ($('cb-world') && S.ac) FleetScene.baseFrame('cb-', { x: 0, h: 0 }, 1000 - px(), true);
@@ -135,11 +149,12 @@
   }
   function start() {
     stop(); const e = S.ev = evaluate(S.ac, S.loads);
-    if (S.loads.fuel <= 0) { outcome(e, null); $('cx-outb').textContent = 'NO FUEL'; $('cx-outb').className = 'chk-badge bad'; $('cx-out').className = 'chk bad'; $('cx-outh').textContent = 'Add fuel before takeoff'; $('cx-outt').textContent = 'The engine will not run without fuel on board.'; return; }
-    if (e.r.cg >= S.ac.gear) { outcome(e, null); $('cx-outb').textContent = 'TAIL SIT'; $('cx-outb').className = 'chk-badge bad'; $('cx-out').className = 'chk bad'; $('cx-outh').textContent = 'The aircraft tips onto its tail'; $('cx-outt').textContent = 'CG is behind the main gear. Move load forward.'; return; }
+    if ((S.loads.crew || 0) + (S.loads.pax || 0) + (S.loads.fwd || 0) + (S.loads.aft || 0) <= 0) { outcome(e, null); $('cx-outb').textContent = 'NO PAYLOAD'; $('cx-outb').className = 'chk-badge bad'; $('cx-out').className = 'chk bad'; $('cx-outh').textContent = 'Add a pilot, passengers or baggage before takeoff'; $('cx-outt').textContent = 'The aircraft has nothing on board to carry. Drag a payload block onto a zone or type an amount first.'; showEnd(); return; }
+    if (S.loads.fuel <= 0) { outcome(e, null); $('cx-outb').textContent = 'NO FUEL'; $('cx-outb').className = 'chk-badge bad'; $('cx-out').className = 'chk bad'; $('cx-outh').textContent = 'Add fuel before takeoff'; $('cx-outt').textContent = 'The engine will not run without fuel on board.'; showEnd(); return; }
+    if (e.r.cg >= S.ac.gear) { outcome(e, null); $('cx-outb').textContent = 'TAIL SIT'; $('cx-outb').className = 'chk-badge bad'; $('cx-out').className = 'chk bad'; $('cx-outh').textContent = 'The aircraft tips onto its tail'; $('cx-outt').textContent = 'CG is behind the main gear. Move load forward.'; showEnd(); return; }
     const run = TakeoffSim.run(e.model, { mass: e.r.weight * LB, mtow: S.ac.mtow * LB, doom: Physics.placards(S.ac, S.loads).length > 0, cgPct: e.r.cg / MAC * 100, fwdLim: e.r.fwd / MAC * 100, aftLim: S.ac.aftLimit / MAC * 100, rwy: S.rwy.len, frames: true });
     S.run = run; S.running = true; $('cx-start').disabled = true; $('cx-start').textContent = 'Rolling...';
-    const done = l => { frameDraw(l); hud(l, run); outcome(e, run); S.running = false; $('cx-start').disabled = false; $('cx-start').textContent = 'Run again'; S.loop = null; };
+    const done = l => { frameDraw(l); hud(l, run); outcome(e, run); showEnd(); S.running = false; $('cx-start').disabled = false; $('cx-start').textContent = 'Run again'; S.loop = null; };
     S.loop = SimUI.loop({ frames: run.frames, speed: SPEEDUP, draw: frameDraw, hud: fr => hud(fr, run), alive: () => { if (!S.running) return false; if (!$('cx').offsetParent) { stop(); return false; } return true; }, done });
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) S.loop.finish();
   }

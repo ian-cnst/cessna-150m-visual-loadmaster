@@ -1,11 +1,17 @@
-/* Standalone Printable / Exportable Load Sheet Receipt module. */
+/* Standalone Printable / Exportable Load Sheet Receipt module (Cessna 150M + Fleet). */
 const LoadSheet = (() => {
   const ZONE_NAMES = {
     crew: 'Crew',
     pax: 'Passenger (PAX)',
     fwd: 'Forward Cargo',
     aft: 'Aft Cargo',
-    fuel: 'Fuel'
+    fuel: 'Fuel',
+    pf: 'Cabin Fwd',
+    pm: 'Cabin Mid',
+    pa: 'Cabin Aft',
+    cf: 'Fwd Hold',
+    ca: 'Aft Hold',
+    cb: 'Bulk Hold'
   };
 
   let lastState = null;
@@ -14,10 +20,12 @@ const LoadSheet = (() => {
   let stateGetter = null;
 
   const fmtNum = (n, d = 1) => {
+    const num = Number(n);
+    if (!Number.isFinite(num)) return '0';
     try {
-      if (typeof fmt === 'function') return fmt(n, d);
+      if (typeof fmt === 'function' && d === 0) return fmt(num);
     } catch (_) {}
-    return Number(n || 0).toLocaleString(undefined, {
+    return num.toLocaleString(undefined, {
       minimumFractionDigits: d,
       maximumFractionDigits: d
     });
@@ -30,31 +38,102 @@ const LoadSheet = (() => {
     return `${y}-${m}-${d}`;
   }
 
-  function injectStyles() {
+  function fileSlug(ac) {
+    const raw = (ac && (ac.id || ac.short || ac.name)) || 'aircraft';
+    return String(raw).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  }
+
+  function isFleetAircraft(ac) {
+    return Boolean(ac && Array.isArray(ac.zones) && typeof ac.oew === 'number');
+  }
+
+function injectStyles() {
     if (document.getElementById('loadSheetStyle')) return;
     const style = document.createElement('style');
     style.id = 'loadSheetStyle';
     style.textContent = `
-      .panel.analysis .checks-footer {
-        display: flex; justify-content: flex-start; margin-top: 10px;
+      .panel.analysis .checks-footer,
+      #fleet .checks-footer {
+        display: flex;
+        justify-content: flex-start;
+        margin-top: 10px;
       }
+
+      button.ls-open-btn,
+      #openLoadSheetBtn.ls-open-btn,
+      #flOpenLoadSheetBtn.ls-open-btn,
       .panel.analysis .checks-footer .ls-open-btn,
-      #openLoadSheetBtn.ls-open-btn {
-        display: inline-flex; align-items: center; gap: 6px;
-        padding: 7px 14px; border-radius: 7px;
+      #fleet .checks-footer .ls-open-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 8px 14px;
+        border-radius: 7px;
         border: 1px solid #0f4c81;
-        background-color: #0f4c81;
-        background-image: none;
+        background: #0f4c81 none;
         color: #ffffff;
-        font-family: inherit; font-weight: 600; font-size: 12.5px;
-        line-height: 1.2; cursor: pointer; white-space: nowrap;
-        -webkit-appearance: none; appearance: none;
+        font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+        font-size: 12.5px;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: 0.01em;
+        text-decoration: none;
+        text-shadow: none;
+        box-shadow: none;
+        cursor: pointer;
+        white-space: nowrap;
+        -webkit-appearance: none;
+        appearance: none;
+        transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
       }
-      .panel.analysis .checks-footer .ls-open-btn:hover,
-      #openLoadSheetBtn.ls-open-btn:hover {
-        background-color: #0b3961;
+
+      button.ls-open-btn::before,
+      button.ls-open-btn::after,
+      #openLoadSheetBtn.ls-open-btn::before,
+      #openLoadSheetBtn.ls-open-btn::after,
+      #flOpenLoadSheetBtn.ls-open-btn::before,
+      #flOpenLoadSheetBtn.ls-open-btn::after {
+        content: none;
+        display: none;
+      }
+
+      button.ls-open-btn:hover,
+      #openLoadSheetBtn.ls-open-btn:hover,
+      #flOpenLoadSheetBtn.ls-open-btn:hover {
+        background: #0b3961 none;
         border-color: #0b3961;
         color: #ffffff;
+        box-shadow: none;
+      }
+
+      button.ls-open-btn:active,
+      #openLoadSheetBtn.ls-open-btn:active,
+      #flOpenLoadSheetBtn.ls-open-btn:active {
+        transform: translateY(1px);
+        box-shadow: none;
+      }
+
+      button.ls-open-btn:focus-visible,
+      #openLoadSheetBtn.ls-open-btn:focus-visible,
+      #flOpenLoadSheetBtn.ls-open-btn:focus-visible {
+        outline: 2px solid #38bdf8;
+        outline-offset: 2px;
+      }
+
+      [data-theme="dark"] button.ls-open-btn,
+      [data-theme="dark"] #openLoadSheetBtn.ls-open-btn,
+      [data-theme="dark"] #flOpenLoadSheetBtn.ls-open-btn {
+        background: #1d6fa5 none;
+        border-color: #3898d8;
+        color: #f8fafc;
+      }
+
+      [data-theme="dark"] button.ls-open-btn:hover,
+      [data-theme="dark"] #openLoadSheetBtn.ls-open-btn:hover,
+      [data-theme="dark"] #flOpenLoadSheetBtn.ls-open-btn:hover {
+        background: #155885 none;
+        border-color: #60b5eb;
       }
 
       #loadSheetModal[hidden],
@@ -62,14 +141,14 @@ const LoadSheet = (() => {
         display: none !important;
       }
       .ls-backdrop {
-        position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+        position: fixed; inset: 0;
         width: 100vw; height: 100vh;
         background: rgba(15, 23, 42, 0.72);
         display: grid; place-items: center;
         padding: 20px; z-index: 9999; overflow: auto;
       }
       .ls-sheet {
-        position: relative; width: 100%; max-width: 800px; max-height: 92vh; overflow: auto;
+        position: relative; width: 100%; max-width: 820px; max-height: 92vh; overflow: auto;
         background: #ffffff; color: #111827; border-radius: 12px; padding: 24px 28px;
         font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
         box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
@@ -92,6 +171,7 @@ const LoadSheet = (() => {
         white-space: nowrap;
       }
       .ls-pass { color: #15803d; border-color: #15803d; background: #f0fdf4; }
+      .ls-warn { color: #b45309; border-color: #b45309; background: #fffbeb; }
       .ls-fail { color: #b91c1c; border-color: #b91c1c; background: #fef2f2; }
 
       .ls-summary-grid {
@@ -208,7 +288,7 @@ const LoadSheet = (() => {
         <div class="ls-sheet" id="printableLoadSheet" role="dialog" aria-modal="true" aria-labelledby="lsTitle">
           <div class="ls-header">
             <div>
-              <p class="ls-kicker">DISPATCH &amp; MASS / BALANCE RECORD — AMT 7A-07</p>
+              <p class="ls-kicker" id="lsKicker">DISPATCH &amp; MASS / BALANCE RECORD</p>
               <h2 id="lsTitle">AIRCRAFT LOAD SHEET</h2>
               <p id="lsMeta" class="ls-meta"></p>
             </div>
@@ -221,9 +301,9 @@ const LoadSheet = (() => {
             <thead>
               <tr>
                 <th>Station / Item</th>
-                <th class="num">Weight (lbs)</th>
-                <th class="num">Arm (in)</th>
-                <th class="num">Moment (lb-in)</th>
+                <th class="num" id="lsColW">Weight</th>
+                <th class="num" id="lsColA">Arm</th>
+                <th class="num" id="lsColM">Moment</th>
                 <th class="num">Calculation</th>
               </tr>
             </thead>
@@ -294,19 +374,163 @@ const LoadSheet = (() => {
     initialized = true;
 
     document.addEventListener('click', e => {
-      const btn = e.target.closest('#openLoadSheetBtn, .ls-open-btn, [data-open-load-sheet]');
+      const btn = e.target.closest('#openLoadSheetBtn, #flOpenLoadSheetBtn, .ls-open-btn, [data-open-load-sheet]');
       if (!btn) return;
       e.preventDefault();
       const snapshot = typeof stateGetter === 'function' ? stateGetter() : null;
       if (snapshot && snapshot.ac && snapshot.loads) {
-        open(snapshot.ac, snapshot.loads);
+        open(snapshot.ac, snapshot.loads, snapshot.meta || {});
       } else if (typeof AIRCRAFT !== 'undefined' && typeof load === 'function') {
         open(AIRCRAFT.c150, load(0, 0, 0, 0, 0));
       }
     });
   }
 
-  function buildSnapshot(ac, loads) {
+  function buildFleetSnapshot(ac, loads, meta = {}) {
+    const rwyLen = meta.rwyLen || 3698;
+    const rwyId = meta.rwyId || '06/24';
+    const ev = (typeof Fleet !== 'undefined' && typeof Fleet.evaluate === 'function')
+      ? Fleet.evaluate(ac, loads, rwyLen)
+      : null;
+
+    const rows = [
+      {
+        name: 'Operating Empty Weight (OEW)',
+        weight: ac.oew,
+        arm: ac.oewArm,
+        moment: ac.oew * ac.oewArm,
+        calcText: `${fmtNum(ac.oew, 0)} * ${fmtNum(ac.oewArm, 2)} = ${fmtNum(ac.oew * ac.oewArm, 0)}`
+      }
+    ];
+
+    const zoneRows = ev && Array.isArray(ev.rows) ? ev.rows : [];
+    let payloadWeight = 0;
+    let payloadMoment = 0;
+
+    for (const z of ac.zones) {
+      const er = zoneRows.find(q => q.id === z.id);
+      const raw = loads[z.id] || 0;
+      const kg = er ? er.kg : (z.kind === 'pax' ? raw * (Fleet.PAX_KG || 84) : raw);
+      const mom = er ? er.mom : kg * z.arm;
+      payloadWeight += kg;
+      payloadMoment += mom;
+      rows.push({
+        name: z.name + (z.kind === 'pax' ? ` (${fmtNum(raw, 0)} pax)` : ''),
+        weight: kg,
+        arm: z.arm,
+        moment: mom,
+        calcText: `${fmtNum(kg, 0)} * ${fmtNum(z.arm, 2)} = ${fmtNum(mom, 0)}`
+      });
+    }
+
+    const tow = ev ? ev.tow : ac.oew + payloadWeight;
+    const zfw = ev ? ev.zfw : tow - (loads.fuel || 0);
+    const totalMom = ev ? ev.mom : ac.oew * ac.oewArm + payloadMoment;
+    const cgPct = ev ? ev.cg : 0;
+    const fwdPct = ev ? ev.fwd : ac.fwd[0];
+    const aftPct = ev ? ev.aft : ac.aft;
+    const cgArm = ev ? ev.cgArm : (tow ? totalMom / tow : 0);
+    const overZones = ev ? ev.over : [];
+    const wOver = ev ? ev.wOver : tow > ac.mtow;
+    const zOver = ev ? ev.zOver : zfw > ac.mzfw;
+    const cgOut = ev ? ev.cgOut : false;
+    const tailSit = ev ? ev.tailSit : false;
+    const sim = ev && ev.sim ? ev.sim : null;
+
+    const isPass = !wOver && !zOver && !cgOut && !tailSit && overZones.length === 0 && (!sim || sim.code === 'ok');
+    const isWarn = isPass && (ev && ev.cgNear || (sim && sim.tofl / rwyLen >= 0.85));
+
+    const reasons = [];
+    if (wOver) reasons.push(`Over MTOW by ${fmtNum(tow - ac.mtow, 0)} kg`);
+    if (zOver) reasons.push(`Over MZFW by ${fmtNum(zfw - ac.mzfw, 0)} kg`);
+    if (tailSit) reasons.push('CG behind main gear (tail sit)');
+    else if (cgOut) reasons.push(`CG ${fmtNum(cgPct, 1)}% MAC outside ${fmtNum(fwdPct, 1)}–${fmtNum(aftPct, 1)}%`);
+    if (overZones.length) reasons.push(`Zone limits exceeded: ${overZones.join(', ')}`);
+    if (sim && sim.code !== 'ok') reasons.push(`Takeoff: ${sim.code.toUpperCase()}`);
+
+    const statusMessage = isPass
+      ? `Within MTOW (${fmtNum(ac.mtow - tow, 0)} kg margin), MZFW (${fmtNum(ac.mzfw - zfw, 0)} kg margin), and CG limits.`
+      : reasons.join(' | ');
+
+    const fuelKg = loads.fuel || 0;
+    const fuelL = fuelKg / 0.785;
+
+    const steps = [
+      {
+        label: 'Payload Mass',
+        expr: `Sum of cabin, cargo holds, and fuel = ${fmtNum(payloadWeight, 0)} kg`,
+        result: `${fmtNum(payloadWeight, 0)} kg`
+      },
+      {
+        label: 'Zero-Fuel Weight (ZFW)',
+        expr: `OEW (${fmtNum(ac.oew, 0)}) + Payload excl. Fuel vs. MZFW ${fmtNum(ac.mzfw, 0)} kg`,
+        result: `${fmtNum(zfw, 0)} kg (${zOver ? 'EXCEEDED' : 'OK'})`
+      },
+      {
+        label: 'Take-Off Weight (TOW)',
+        expr: `ZFW (${fmtNum(zfw, 0)}) + Fuel (${fmtNum(fuelKg, 0)}) vs. MTOW ${fmtNum(ac.mtow, 0)} kg`,
+        result: `${fmtNum(tow, 0)} kg (${wOver ? 'EXCEEDED' : 'OK'})`
+      },
+      {
+        label: 'Total Moment',
+        expr: `OEW Moment + Zone Moments (Datum: STA 0.0 nose)`,
+        result: `${fmtNum(totalMom, 0)} kg·m`
+      },
+      {
+        label: 'CG Arm & % MAC',
+        expr: `CG Arm = ${fmtNum(cgArm, 2)} m; LEMAC ${fmtNum(ac.lemac, 2)} m, MAC ${fmtNum(ac.mac, 2)} m`,
+        result: `${fmtNum(cgPct, 1)}% MAC`
+      },
+      {
+        label: 'CG Envelope @ Weight',
+        expr: `Limits ${fmtNum(fwdPct, 1)}% to ${fmtNum(aftPct, 1)}% MAC`,
+        result: cgOut || tailSit ? 'OUT OF LIMITS' : 'IN ENVELOPE'
+      },
+      {
+        label: 'Fuel Volume',
+        expr: `${fmtNum(fuelKg, 0)} kg / 0.785 kg/L`,
+        result: `${fmtNum(fuelL, 0)} L`
+      },
+      {
+        label: `Takeoff Run (${rwyId})`,
+        expr: sim ? `TOFL ${fmtNum(sim.tofl, 0)} m of ${fmtNum(rwyLen, 0)} m (VR ${Math.round((sim.sp?.vr || 0) * 1.94384)} kt)` : `Runway ${fmtNum(rwyLen, 0)} m`,
+        result: sim ? sim.code.toUpperCase() : 'READY'
+      }
+    ];
+
+    return {
+      mode: 'fleet',
+      ac,
+      loads: { ...loads },
+      units: { w: 'kg', a: 'm', m: 'kg·m' },
+      kicker: 'FLEET DISPATCH & MASS / BALANCE RECORD',
+      datumLabel: 'Datum: STA 0.0 (Nose)',
+      totalWeight: tow,
+      mtow: ac.mtow,
+      cgDisplay: `${fmtNum(cgPct, 1)}% MAC`,
+      envelopeDisplay: `${fmtNum(fwdPct, 1)} – ${fmtNum(aftPct, 1)}% MAC`,
+      totalMoment: totalMom,
+      footArmLabel: `CG ${fmtNum(cgArm, 2)} m`,
+      footCalc: `${fmtNum(totalMom, 0)} / ${fmtNum(tow, 0)} -> ${fmtNum(cgPct, 1)}% MAC`,
+      stampClass: isPass ? (isWarn ? 'ls-warn' : 'ls-pass') : 'ls-fail',
+      stampText: isPass ? (isWarn ? 'CAUTION — NEAR LIMIT' : 'PASS — IN LIMITS') : 'EXCEEDED — OUT OF LIMITS',
+      isWithinLimits: isPass,
+      statusMessage,
+      rows,
+      steps,
+      csvSummary: [
+        ['Max Take-Off Weight (kg)', ac.mtow.toFixed(1), 'EASA / Model Limit'],
+        ['Max Zero-Fuel Weight (kg)', ac.mzfw.toFixed(1), 'EASA / Model Limit'],
+        ['Zero-Fuel Weight (kg)', zfw.toFixed(1), zOver ? 'EXCEEDED' : 'OK'],
+        ['CG (% MAC)', cgPct.toFixed(2), `${fwdPct.toFixed(2)} to ${aftPct.toFixed(2)}`],
+        ['CG Arm (m)', cgArm.toFixed(2), 'Moment / TOW'],
+        ['Fuel Volume (L)', fuelL.toFixed(1), `${fuelKg.toFixed(1)} kg / 0.785`],
+        ['Status', isPass ? 'PASS' : 'EXCEEDED', statusMessage]
+      ]
+    };
+  }
+
+  function buildCessnaSnapshot(ac, loads) {
     const r = Physics.compute(ac, loads);
     const p = Physics.pitch(ac, r.cg, r.fwd);
     const overPlacards = Physics.placards(ac, loads);
@@ -381,7 +605,7 @@ const LoadSheet = (() => {
       },
       {
         label: 'Fuel Equivalent',
-        expr: `${fmtNum(loads.fuel || 0, 1)} lbs / 6 lbs/gal (Placard max: ${ac.placard ? `${fmtNum(ac.placard.fuel, 1)} lbs / ${fmtNum((ac.placard.fuel || 0) / 6, 1)} gal` : 'N/A'})`,
+        expr: `${fmtNum(loads.fuel || 0, 1)} lbs / 6 lbs/gal`,
         result: `${fmtNum(fuelGal, 1)} US gal`
       },
       {
@@ -392,66 +616,76 @@ const LoadSheet = (() => {
     ];
 
     return {
+      mode: 'cessna',
       ac,
       loads: { ...loads },
-      r,
-      p,
-      payloadWeight,
-      payloadMoment,
-      bewMoment,
-      fuelGal,
-      weightDelta,
-      fwdMargin,
-      aftMargin,
-      overPlacards,
+      units: { w: 'lbs', a: 'in', m: 'lb-in' },
+      kicker: 'DISPATCH & MASS / BALANCE RECORD — AMT 7A-07',
+      datumLabel: 'Datum: STA 0.0 (Fwd Face of Firewall)',
+      totalWeight: r.weight,
+      mtow: ac.mtow,
+      cgDisplay: `${fmtNum(r.cg, 2)} in`,
+      envelopeDisplay: `${fmtNum(r.fwd, 2)} – ${fmtNum(ac.aftLimit, 2)} in`,
+      totalMoment: r.moment,
+      footArmLabel: `CG ${fmtNum(r.cg, 2)} in`,
+      footCalc: `${fmtNum(r.moment, 1)} / ${fmtNum(r.weight, 1)} = ${fmtNum(r.cg, 2)} in`,
+      stampClass: isWithinLimits ? 'ls-pass' : 'ls-fail',
+      stampText: isWithinLimits ? 'PASS — IN LIMITS' : 'EXCEEDED — OUT OF LIMITS',
       isWithinLimits,
       statusMessage,
       rows,
-      steps
+      steps,
+      csvSummary: [
+        ['Max Gross Weight (MTOW)', ac.mtow.toFixed(1), 'POH Limit'],
+        ['Useful Load Remaining / Overrun', weightDelta.toFixed(1), `${ac.mtow.toFixed(1)} - ${r.weight.toFixed(1)}`],
+        ['Forward CG Limit @ Weight', r.fwd.toFixed(2), 'Interpolated FWD Envelope'],
+        ['Aft CG Limit', ac.aftLimit.toFixed(2), 'POH Aft Limit'],
+        ['FWD CG Margin (in)', fwdMargin.toFixed(2), `${r.cg.toFixed(2)} - ${r.fwd.toFixed(2)}`],
+        ['AFT CG Margin (in)', aftMargin.toFixed(2), `${ac.aftLimit.toFixed(2)} - ${r.cg.toFixed(2)}`],
+        ['Fuel Volume (US gal)', fuelGal.toFixed(1), `${(loads.fuel || 0).toFixed(1)} lbs / 6 lbs/gal`],
+        ['Envelope Status', isWithinLimits ? 'PASS' : 'EXCEEDED', statusMessage]
+      ]
     };
   }
 
-  function open(ac, loads) {
+  function open(ac, loads, meta = {}) {
     injectStyles();
     injectModal();
     try {
-      lastState = buildSnapshot(ac, loads);
+      lastState = isFleetAircraft(ac)
+        ? buildFleetSnapshot(ac, loads, meta)
+        : buildCessnaSnapshot(ac, loads);
       lastTimestamp = new Date().toLocaleString();
 
-      const { ac: a, r, isWithinLimits, statusMessage, rows, steps } = lastState;
+      const s = lastState;
+      const wDec = s.mode === 'fleet' ? 0 : 1;
+      const mDec = s.mode === 'fleet' ? 0 : 1;
 
+      document.getElementById('lsKicker').textContent = s.kicker;
       document.getElementById('lsMeta').textContent =
-        `${a.name} (${a.type}) | Datum: STA 0.0 (Fwd Face of Firewall) | Generated: ${lastTimestamp}`;
+        `${s.ac.name}${s.ac.airline ? ` (${s.ac.airline})` : s.ac.type ? ` (${s.ac.type})` : ''} | ${s.datumLabel} | Generated: ${lastTimestamp}`;
+
+      document.getElementById('lsColW').textContent = `Weight (${s.units.w})`;
+      document.getElementById('lsColA').textContent = `Arm (${s.units.a})`;
+      document.getElementById('lsColM').textContent = `Moment (${s.units.m})`;
 
       const stamp = document.getElementById('lsStamp');
-      stamp.textContent = isWithinLimits ? 'PASS — IN LIMITS' : 'EXCEEDED — OUT OF LIMITS';
-      stamp.className = `ls-stamp ${isWithinLimits ? 'ls-pass' : 'ls-fail'}`;
+      stamp.textContent = s.stampText;
+      stamp.className = `ls-stamp ${s.stampClass}`;
 
       document.getElementById('lsSummary').innerHTML = `
-        <div class="ls-card">
-          <span>Total / Takeoff Weight</span>
-          <strong>${fmtNum(r.weight, 1)} lbs</strong>
-        </div>
-        <div class="ls-card">
-          <span>Max Gross Weight (MTOW)</span>
-          <strong>${fmtNum(a.mtow, 1)} lbs</strong>
-        </div>
-        <div class="ls-card">
-          <span>Calculated CG</span>
-          <strong>${fmtNum(r.cg, 2)} in</strong>
-        </div>
-        <div class="ls-card">
-          <span>CG Envelope (at Wt)</span>
-          <strong>${fmtNum(r.fwd, 2)} – ${fmtNum(a.aftLimit, 2)} in</strong>
-        </div>
+        <div class="ls-card"><span>Total / Takeoff Weight</span><strong>${fmtNum(s.totalWeight, wDec)} ${s.units.w}</strong></div>
+        <div class="ls-card"><span>Max Gross Weight (MTOW)</span><strong>${fmtNum(s.mtow, wDec)} ${s.units.w}</strong></div>
+        <div class="ls-card"><span>Calculated CG</span><strong>${s.cgDisplay}</strong></div>
+        <div class="ls-card"><span>CG Envelope (at Wt)</span><strong>${s.envelopeDisplay}</strong></div>
       `;
 
-      document.getElementById('lsRows').innerHTML = rows.map(row => `
+      document.getElementById('lsRows').innerHTML = s.rows.map(row => `
         <tr>
           <td>${escapeHtml(row.name)}</td>
-          <td class="num">${fmtNum(row.weight, 1)}</td>
+          <td class="num">${fmtNum(row.weight, wDec)}</td>
           <td class="num">${fmtNum(row.arm, 2)}</td>
-          <td class="num">${fmtNum(row.moment, 1)}</td>
+          <td class="num">${fmtNum(row.moment, mDec)}</td>
           <td class="num formula-col">${escapeHtml(row.calcText)}</td>
         </tr>
       `).join('');
@@ -459,14 +693,14 @@ const LoadSheet = (() => {
       document.getElementById('lsFoot').innerHTML = `
         <tr>
           <td>TOTAL</td>
-          <td class="num">${fmtNum(r.weight, 1)} lbs</td>
-          <td class="num">CG ${fmtNum(r.cg, 2)} in</td>
-          <td class="num">${fmtNum(r.moment, 1)}</td>
-          <td class="num formula-col">${fmtNum(r.moment, 1)} / ${fmtNum(r.weight, 1)} = ${fmtNum(r.cg, 2)} in</td>
+          <td class="num">${fmtNum(s.totalWeight, wDec)} ${s.units.w}</td>
+          <td class="num">${s.footArmLabel}</td>
+          <td class="num">${fmtNum(s.totalMoment, mDec)}</td>
+          <td class="num formula-col">${escapeHtml(s.footCalc)}</td>
         </tr>
       `;
 
-      document.getElementById('lsCalcSteps').innerHTML = steps.map((step, idx) => `
+      document.getElementById('lsCalcSteps').innerHTML = s.steps.map((step, idx) => `
         <tr>
           <td class="ls-step-num">${idx + 1}</td>
           <td class="ls-step-expr"><strong>${escapeHtml(step.label)}:</strong> ${escapeHtml(step.expr)}</td>
@@ -475,7 +709,7 @@ const LoadSheet = (() => {
       `).join('');
 
       document.getElementById('lsNotes').textContent =
-        `Status Note: ${statusMessage} | Retain load sheet record per AMT 7A-07 practice.`;
+        `Status Note: ${s.statusMessage}${s.mode === 'fleet' ? ' | Training estimate; not certified dispatch data.' : ' | Retain load sheet record per AMT 7A-07 practice.'}`;
     } catch (err) {
       console.error('LoadSheet render error:', err);
     }
@@ -492,8 +726,7 @@ const LoadSheet = (() => {
   function exportPdf() {
     if (!lastState) return;
     const prevTitle = document.title;
-    const dateSlug = localDateStamp();
-    document.title = `load-sheet-${dateSlug}`;
+    document.title = `load-sheet-${fileSlug(lastState.ac)}-${localDateStamp()}`;
     document.body.classList.add('ls-printing');
 
     let cleaned = false;
@@ -510,64 +743,64 @@ const LoadSheet = (() => {
   }
 
   function buildPlainText() {
-    const { ac, r, isWithinLimits, statusMessage, rows, steps } = lastState;
+    const s = lastState;
     const computedBy = document.getElementById('lsComputedBy')?.value.trim() || '—';
     const lmcNote = document.getElementById('lsLmcNote')?.value.trim() || 'None';
 
     return [
       '============================================================',
-      'AIRCRAFT LOAD SHEET & MASS/BALANCE COMPUTATION (AMT 7A-07)',
+      `AIRCRAFT LOAD SHEET — ${s.ac.name.toUpperCase()}`,
       '============================================================',
-      `Aircraft: ${ac.name} (${ac.type})`,
-      'Datum: STA 0.0 (Forward Face of Firewall)',
-      `Generated: ${lastTimestamp}`,
-      `Result: ${isWithinLimits ? 'PASS — IN LIMITS' : 'EXCEEDED — OUT OF LIMITS'}`,
-      `Summary: ${statusMessage}`,
+      `${s.datumLabel} | Generated: ${lastTimestamp}`,
+      `Result: ${s.stampText}`,
+      `Summary: ${s.statusMessage}`,
       '',
       '--- STATION WEIGHT & MOMENT TABLE ---',
-      ...rows.map(row =>
-        `• ${row.name}: Weight = ${fmtNum(row.weight, 1)} lbs | Arm = ${fmtNum(row.arm, 2)} in | Moment = ${fmtNum(row.moment, 1)} lb-in [${row.calcText} lb-in]`
+      ...s.rows.map(row =>
+        `• ${row.name}: Weight = ${fmtNum(row.weight, 1)} ${s.units.w} | Arm = ${fmtNum(row.arm, 2)} ${s.units.a} | Moment = ${fmtNum(row.moment, 1)} ${s.units.m} [${row.calcText}]`
       ),
       '',
       '--- DETAILED STEP-BY-STEP CALCULATIONS ---',
-      ...steps.map((s, idx) => `${idx + 1}. [${s.label}] ${s.expr} => ${s.result}`),
+      ...s.steps.map((step, idx) => `${idx + 1}. [${step.label}] ${step.expr} => ${step.result}`),
       '',
       '--- SIGN-OFF & DISPATCH RECORD ---',
       `Computed / Checked By: ${computedBy}`,
       `Last-Minute Changes (LMC): ${lmcNote}`,
-      `Final Totals: Weight = ${fmtNum(r.weight, 1)} lbs | Moment = ${fmtNum(r.moment, 1)} lb-in | CG = ${fmtNum(r.cg, 2)} in`
+      `Final Totals: Weight = ${fmtNum(s.totalWeight, 1)} ${s.units.w} | Moment = ${fmtNum(s.totalMoment, 1)} ${s.units.m} | CG = ${s.cgDisplay}`
     ].join('\n');
   }
 
   function buildCsv() {
-    const { ac, r, payloadWeight, payloadMoment, fwdMargin, aftMargin, weightDelta, fuelGal, isWithinLimits, rows, steps } = lastState;
+    const s = lastState;
     const lines = [
-      'Station / Item,Weight (lbs),Arm (in),Moment (lb-in),Formula / Calculation',
-      ...rows.map(row =>
-        [csvCell(row.name), row.weight.toFixed(1), row.arm.toFixed(2), row.moment.toFixed(1), csvCell(row.calcText)].join(',')
+      `Station / Item,Weight (${s.units.w}),Arm (${s.units.a}),Moment (${s.units.m}),Formula / Calculation`,
+      ...s.rows.map(row =>
+        [csvCell(row.name), Number(row.weight).toFixed(1), Number(row.arm).toFixed(2), Number(row.moment).toFixed(1), csvCell(row.calcText)].join(',')
       ),
-      [csvCell('PAYLOAD SUBTOTAL'), payloadWeight.toFixed(1), '', payloadMoment.toFixed(1), csvCell('Sum of Crew, PAX, Fwd/Aft Cargo, Fuel')].join(','),
-      [csvCell('TOTAL / CG'), r.weight.toFixed(1), r.cg.toFixed(2), r.moment.toFixed(1), csvCell(`CG = ${r.moment.toFixed(1)} / ${r.weight.toFixed(1)}`)].join(','),
+      [csvCell('TOTAL / CG'), Number(s.totalWeight).toFixed(1), csvCell(s.footArmLabel), Number(s.totalMoment).toFixed(1), csvCell(s.footCalc)].join(','),
       '',
       'Step,Computation / Formula,Result / Check',
-      ...steps.map((s, idx) => [idx + 1, csvCell(`${s.label}: ${s.expr}`), csvCell(s.result)].join(',')),
+      ...s.steps.map((step, idx) => [idx + 1, csvCell(`${step.label}: ${step.expr}`), csvCell(step.result)].join(',')),
       '',
       'Metric,Value,Formula / Reference',
-      [csvCell('Max Gross Weight (MTOW)'), ac.mtow.toFixed(1), csvCell('POH Limit')].join(','),
-      [csvCell('Useful Load Remaining / Overrun'), weightDelta.toFixed(1), csvCell(`${ac.mtow.toFixed(1)} - ${r.weight.toFixed(1)}`)].join(','),
-      [csvCell('Forward CG Limit @ Weight'), r.fwd.toFixed(2), csvCell('Interpolated FWD Envelope')].join(','),
-      [csvCell('Aft CG Limit'), ac.aftLimit.toFixed(2), csvCell('POH Aft Limit')].join(','),
-      [csvCell('FWD CG Margin (in)'), fwdMargin.toFixed(2), csvCell(`${r.cg.toFixed(2)} - ${r.fwd.toFixed(2)}`)].join(','),
-      [csvCell('AFT CG Margin (in)'), aftMargin.toFixed(2), csvCell(`${ac.aftLimit.toFixed(2)} - ${r.cg.toFixed(2)}`)].join(','),
-      [csvCell('Fuel Volume (US gal)'), fuelGal.toFixed(1), csvCell(`${(lastState.loads.fuel || 0).toFixed(1)} lbs / 6 lbs/gal`)].join(','),
-      [csvCell('Envelope Status'), isWithinLimits ? 'PASS' : 'EXCEEDED', csvCell(lastState.statusMessage)].join(',')
+      ...s.csvSummary.map(([k, v, ref]) => [csvCell(k), csvCell(v), csvCell(ref)].join(','))
     ];
     return lines.join('\n');
   }
 
   async function copySummary() {
     if (!lastState) return;
-    await navigator.clipboard.writeText(buildPlainText());
+    const text = buildPlainText();
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
     alert('Detailed load sheet summary copied to clipboard.');
   }
 
@@ -583,12 +816,12 @@ const LoadSheet = (() => {
 
   function exportTxt() {
     if (!lastState) return;
-    downloadFile(buildPlainText(), `load-sheet-${localDateStamp()}.txt`, 'text/plain;charset=utf-8');
+    downloadFile(buildPlainText(), `load-sheet-${fileSlug(lastState.ac)}-${localDateStamp()}.txt`, 'text/plain;charset=utf-8');
   }
 
   function exportCsv() {
     if (!lastState) return;
-    downloadFile(buildCsv(), `load-sheet-${localDateStamp()}.csv`, 'text/csv;charset=utf-8');
+    downloadFile(buildCsv(), `load-sheet-${fileSlug(lastState.ac)}-${localDateStamp()}.csv`, 'text/csv;charset=utf-8');
   }
 
   function csvCell(v) {
