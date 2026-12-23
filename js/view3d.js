@@ -42,7 +42,7 @@ const View3D = (() => {
     return { top: m(1), bot: m(2), hw: m(3), e: m(4) };
   };
 
-  let renderer, scene, inner, innerFrame, camera, envGroup, rulerGroup, airframe, noseWheelGrp, keyLight;
+  let renderer, scene, inner, innerFrame, camera, envGroup, hemiLight, fillLight, todKey = null, rulerGroup, airframe, noseWheelGrp, keyLight;
   let cgAnchor, cgPlane, cgFrame, plumbLine, groundReticle;
   let envBars = [], fwdCaps = [], fwdCrossBar;
   let zones = {};          // id -> { boxes:[{mesh,wire}], fills:[mesh], figure, anchor }
@@ -348,7 +348,7 @@ const View3D = (() => {
     }
     const t = srgb(new THREE.CanvasTexture(c));
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(40, 4);
+    t.repeat.set(170, 4);
     return t;
   }
 
@@ -713,10 +713,10 @@ const View3D = (() => {
   function buildEnvironment(ac) {
     if (envGroup) { scene.remove(envGroup); disposeTree(envGroup); }
     envGroup = new THREE.Group();
-    const g = ac.geo, runwayLen = 300, HALF = RUNWAY_D / 2;
-
-    const turf = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x4D8B3E, roughness: 0.95 }));
-    turf.rotation.x = -Math.PI / 2; turf.position.y = -0.004; turf.receiveShadow = true; envGroup.add(turf);
+    const g = ac.geo, runwayLen = 1300, HALF = RUNWAY_D / 2;
+    todKey = (window.FleetScene && FleetScene.tod) || 'day';
+    const world = Env3D.build(THREE, { tod: todKey, k: 1.97, rw: HALF });
+    envGroup.add(world.group); applyTod(world);
 
     const runway = new THREE.Mesh(new THREE.PlaneGeometry(runwayLen, RUNWAY_D), new THREE.MeshStandardMaterial({ map: makeAsphaltTexture(), roughness: 0.9 }));
     runway.rotation.x = -Math.PI / 2; runway.receiveShadow = true; envGroup.add(runway);
@@ -726,13 +726,13 @@ const View3D = (() => {
     const flat = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); envGroup.add(m); return m; };
 
     [-HALF + 0.5, HALF - 0.5].forEach(z => flat(new THREE.PlaneGeometry(runwayLen, 0.22), white, 0, 0.002, z));
-    for (let x = -140; x <= 140; x += 5) flat(new THREE.PlaneGeometry(2.6, 0.2), whiteSoft, x, 0.002, 0);
+    for (let x = -640; x <= 640; x += 5) flat(new THREE.PlaneGeometry(2.6, 0.2), whiteSoft, x, 0.002, 0);
     [-17, 22].forEach(tx => { for (let kz = -HALF + 2; kz <= HALF - 1.9; kz += 1.5) flat(new THREE.PlaneGeometry(2.4, 0.6), whiteSoft, tx, 0.002, kz); });
 
     const baseMat = new THREE.MeshStandardMaterial({ color: 0x0F172A, roughness: 0.55 });
     const stemMat = new THREE.MeshStandardMaterial({ color: 0xCBD5E1, metalness: 0.5, roughness: 0.35 });
     const lensMat = new THREE.MeshBasicMaterial({ color: 0xFDE047 });
-    for (let lx = -40; lx <= 50; lx += 9) [-HALF - 0.5, HALF + 0.5].forEach(lz => {
+    for (let lx = -300; lx <= 300; lx += 9) [-HALF - 0.5, HALF + 0.5].forEach(lz => {
       const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.04, 12), baseMat); pad.position.set(lx, 0.02, lz);
       const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.3, 10), stemMat); stem.position.set(lx, 0.18, lz);
       const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.1, 12), lensMat); lens.position.set(lx, 0.36, lz);
@@ -772,6 +772,18 @@ const View3D = (() => {
     groundReticle.rotation.x = -Math.PI / 2; groundReticle.position.y = 0.006; envGroup.add(groundReticle);
     scene.add(envGroup);
   }
+
+  /* sky, fog and light colours follow the shared time of day (the same switch as the 2D scene) */
+  function applyTod(world) {
+    if (!scene || !world) return;
+    if (scene.background && scene.background.dispose) scene.background.dispose();
+    scene.background = world.bg;
+    scene.fog = new THREE.Fog(world.fog, 160, 3600);
+    if (hemiLight) { hemiLight.color.setHex(world.hemi[0]); hemiLight.groundColor.setHex(world.hemi[1]); hemiLight.intensity = world.hemi[2] * LK; }
+    if (keyLight) { keyLight.color.setHex(world.sun[0]); keyLight.intensity = world.sun[1] * LK * (world.night ? 1 : 1.05); }
+    if (fillLight) { fillLight.color.setHex(world.fill[0]); fillLight.intensity = world.fill[1] * LK; }
+  }
+  window.addEventListener('tod-change', () => { if (initialized && lastAc && ((window.FleetScene && FleetScene.tod) || 'day') !== todKey) { buildEnvironment(lastAc); applyTransforms(); render(); } });
 
   function buildAircraft3D(ac) {
     if (airframe) { scene.remove(airframe); disposeTree(airframe); }
@@ -995,8 +1007,8 @@ const View3D = (() => {
       scene = new THREE.Scene();
       inner = new THREE.Scene();
       scene.background = makeSkyTexture();
-      scene.fog = new THREE.Fog(0xCFE4F2, 60, 170);
-      camera = new THREE.PerspectiveCamera(35, 16 / 9, 0.1, 260);
+      scene.fog = new THREE.Fog(0xCFE4F2, 140, 3400);
+      camera = new THREE.PerspectiveCamera(35, 16 / 9, 0.1, 7000);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       const rev = parseInt(THREE.REVISION, 10) || 160;
       LK = rev >= 155 ? 1 : 1 / Math.PI;                         // older Three.js multiplies light intensity by PI
@@ -1006,7 +1018,7 @@ const View3D = (() => {
       renderer.autoClear = false;
       canvas.style.touchAction = 'none';
 
-      scene.add(new THREE.HemisphereLight(0xF4F8FC, 0xD2D6CE, 1.2 * LK));
+      hemiLight = new THREE.HemisphereLight(0xF4F8FC, 0xD2D6CE, 1.2 * LK); scene.add(hemiLight);
       keyLight = new THREE.DirectionalLight(0xFFFFFF, 1.1 * LK);
       keyLight.position.set(-10, 24, 14);
       keyLight.target.position.set(2, 0, 0);
@@ -1017,7 +1029,7 @@ const View3D = (() => {
       Object.assign(keyLight.shadow.camera, { left: -d, right: d, top: d, bottom: -d });
       keyLight.shadow.bias = -0.0008;
       scene.add(keyLight, keyLight.target);
-      const fill = new THREE.DirectionalLight(0xBAE6FD, 0.3 * LK); fill.position.set(12, 9, -12); scene.add(fill);
+      const fill = new THREE.DirectionalLight(0xBAE6FD, 0.3 * LK); fill.position.set(12, 9, -12); scene.add(fill); fillLight = fill;
       inner.add(new THREE.HemisphereLight(0xF4F8FC, 0xB4BBB2, 1.0 * LK));
       const iKey = new THREE.DirectionalLight(0xFFFFFF, 1.0 * LK); iKey.position.set(-10, 24, 14); inner.add(iKey);
       const iFill = new THREE.DirectionalLight(0xDDE8F5, 0.45 * LK); iFill.position.set(12, 9, -12); inner.add(iFill);
