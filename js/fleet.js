@@ -14,6 +14,11 @@
   /* ---------- State ---------- */
   const S = { ac: null, mode: 'c150', loads: {}, rwy: RUNWAYS[0], tod: 'day', ev: null, running: false };
   const saved = {};
+  let noteT = 0;
+  function note(t) {                        // preset / reset message: clears after 10 s, like the Cessna's
+    clearTimeout(noteT); $('fl-loaded').textContent = t;
+    if (t) noteT = setTimeout(() => { $('fl-loaded').textContent = ''; }, 10000);
+  }
   const cessnaName = () => cessna.name;
   let cessna = { name: '' }, built = false, loopH = null;
 
@@ -30,7 +35,7 @@
     <button type="button" data-p="over"><b>Preset 2:</b> Overweight</button>
     <button type="button" data-p="aft"><b>Preset 3:</b> Aft-Heavy (Tail Down)</button>
     <button type="button" data-p="fwd"><b>Preset 4:</b> Forward-Heavy</button>
-    <button type="button" class="reset" data-p="reset">Reset Empty</button>
+    <button type="button" class="reset" data-p="reset">Clear All Loads</button>
   </div></section>
   <main>
     <section class="status" aria-live="polite">
@@ -47,6 +52,7 @@
       </h2>
       <div class="tray" id="fl-tray">${ZoneBox.tray([['pax', 'Passengers', 'pax', 'pax'], ['cargo', 'Cargo', SimUI.wu(), 'cargo'], ['fuel', 'Fuel', SimUI.wu(), 'fuel']], { btn: 'data-fblock', box: 'data-fbw' }, SimUI.wu(), b => 'amount in ' + (b[2] === 'pax' ? 'passengers' : SimUI.isMetric() ? 'kilograms' : 'pounds'))}</div>
       <p class="hint"><span id="fl-hint">Type an amount for each block, then drag a block onto a matching zone, or tap a block and then tap a zone. Drag a loaded zone onto another zone of the same kind to move all of its load. The Load Manifest sliders still work.</span> <span id="fl-msg" role="status"></span></p>
+      <div id="fl-loaded" role="status"></div>
       <div id="fl-view2d">
 
       ${SimUI.controls('fl', RUNWAYS.map(r => ({ id: r.id, label: `${r.name} &middot; ${fmt(r.len)} m` })))}
@@ -106,7 +112,6 @@
           <div class="chart-wrap"><svg id="fl-chart" viewBox="0 0 520 400" role="img" aria-label="CG envelope chart"></svg></div>
         </div>
       </div>
-      <p class="fl-note">Weights, MAC and cargo volumes come from the EASA type certificate data sheets and manufacturer documents. CG limits, cabin and hold arms, the A380 MAC, 777 and A380 empty weights and the takeoff simulation are training estimates, not certified data.</p>
     </section>
   </main>
 </div>`);
@@ -164,12 +169,14 @@
     });
     // CG envelope bar and pointer on the belly line
     const ay = yp(p.bel + .1 * D), ax = pc => xp(a.lemac + pc / 100 * a.mac);
-    const cgx = ax(e.cg), cc = e.status === 'UNSAFE' && (e.cgOut || e.tailSit) ? BADC : OKC;
+    const cgx = ax(e.cg), cc = e.cgOut || e.tailSit ? BADC : OKC;
     out += dots + `<path d="M${f1(ax(e.fwd))} ${f1(ay)} H${f1(ax(a.aft))}" stroke="${OKC}" stroke-width="3.5"/>` +
       [e.fwd, a.aft].map(v => `<path d="M${f1(ax(v))} ${f1(ay - 5)} v10" stroke="${BADC}" stroke-width="1.75"/>`).join('') +
       `<path d="M${f1(cgx)} ${f1(ay + 3)} l-7 12 h14 Z" fill="${cc}" stroke="#fff" stroke-width="1.25"/>`;
+    // CG tag anchored under the pointer, same as the Cessna view
+    out += `<g pointer-events="none"><rect x="${f1(cgx - 118)}" y="${f1(ay + 16)}" width="236" height="18" rx="3" fill="#fff" stroke="${cc}" stroke-width="1.5"/>` +
+      tx(cgx, ay + 28, `CG ${f1(e.cg)}% MAC \u00B7 limits ${f1(e.fwd)} to ${a.aft}%`, `font-size="11" font-weight="700" fill="${cc}" class="num"`) + '</g>';
     $('fs-cards').innerHTML = out;
-    $('fs-badge').innerHTML = `<rect x="12" y="10" width="236" height="22" rx="4" fill="#fff" stroke="${cc}" stroke-width="1.5"/><text x="130" y="25" text-anchor="middle" font-size="11.5" font-weight="700" fill="${cc}" class="num">CG ${f1(e.cg)}% MAC  (${f1(e.fwd)} to ${a.aft}%)</text>`;
     $('fl-pitch').textContent = e.tailSit ? 'TAIL SITTING' : `${e.pitch >= 0 ? 'TAIL DOWN' : 'NOSE DOWN'} ${Math.abs(e.pitch).toFixed(1)}\u00B0`;
   }
 
@@ -217,7 +224,7 @@
   }
 
   function renderChart(e) {
-    const a = S.ac, W = 520, H = 400, m = { l: 66, r: 16, t: 18, b: 46 };
+    const a = S.ac, W = 520, H = 400, m = { l: 84, r: 16, t: 18, b: 46 };
     const x0 = Math.floor(Math.min(a.fwd[0] - 6, e.cg - 4, e.zfwCg - 4) / 5) * 5, x1 = Math.ceil(Math.max(a.aft + 6, e.cg + 4, e.zfwCg + 4) / 5) * 5;
     const wLo = Math.floor(a.oew * .9 / 1000) * 1000, wHi = Math.ceil(Math.max(a.mtow * 1.08, e.tow * 1.03) / 1000) * 1000;
     const X = v => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r), Y = w => H - m.b - (w - wLo) / (wHi - wLo) * (H - m.t - m.b);
@@ -235,7 +242,7 @@
       `<circle cx="${f1(X(a.oewPct))}" cy="${f1(Y(a.oew))}" r="5" class="fbew"/>` +
       `<rect x="${f1(X(e.zfwCg) - 4.5)}" y="${f1(Y(e.zfw) - 4.5)}" width="9" height="9" class="fzfw"/>` +
       `<circle cx="${f1(X(e.cg))}" cy="${f1(Y(e.tow))}" r="7" class="fdot ${st}"/>` +
-      `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle" class="fl-t b">CG, % MAC</text><text transform="translate(14 ${(H - m.b + m.t) / 2}) rotate(-90)" text-anchor="middle" class="fl-t b">Weight, kg</text>`;
+      `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle" class="fl-t b">CG, % MAC</text><text transform="translate(12 ${(H - m.b + m.t) / 2}) rotate(-90)" text-anchor="middle" class="fl-t b">Weight, kg</text>`;
   }
 
   function renderStatus(e) {
@@ -380,7 +387,7 @@
       `<path d="M${f1(SC.PIVX)} ${G + 4} l-12 19 h24 Z" fill="${NAVY}" stroke="#fff" stroke-width="1.2"/><text x="${f1(SC.PIVX)}" y="${G + 39}" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">MAIN GEAR PIVOT STA ${f1(p.mArm)} m</text>`;
     $('fl-sim').innerHTML = sceneBase(t, R, 'fs-', true, stat) +
       `<g id="fs-plane"><g id="fs-body" transform="scale(${SC.ps.toFixed(3)}) translate(${(-p.pivot).toFixed(2)} 0)">${p.svg}${lights}<g id="fs-sparks"></g></g><g id="fs-cards"></g></g>` +
-      `<g id="fs-badge"></g><g id="fs-fx"></g>`;
+      `<g id="fs-fx"></g>`;
     const stg = document.querySelector('.fl-stage'); stg.scrollLeft = Math.max(0, stg.scrollWidth * (SC.PIVX / 1000) - stg.clientWidth / 2);
     drawFrame({ x: 0, h: 0, pitch: S.ev ? S.ev.pitch : 0, v: 0, phase: 'idle', tail: false, t: 0 });
   }
@@ -391,7 +398,7 @@
     if (S.ev && fr.phase === 'roll') pitch += Math.max(0, S.ev.pitch) * Math.max(0, 1 - Math.pow(fr.v / (S.run ? S.run.sp.vr : 70), 2));
     else if (S.ev && idle) pitch = S.ev.pitch;
     $('fs-plane').setAttribute('transform', `translate(${SC.PIVX.toFixed(1)} ${(GROUND - lift).toFixed(1)}) rotate(${(-pitch).toFixed(2)})`);
-    $('fs-cards').style.pointerEvents = idle ? 'auto' : 'none'; $('fs-cards').style.opacity = idle ? 1 : 0; $('fs-badge').style.opacity = idle ? 1 : 0;
+    $('fs-cards').style.pointerEvents = idle ? 'auto' : 'none'; $('fs-cards').style.opacity = idle ? 1 : 0;
     $('fs-sparks').innerHTML = fr.tail && fr.h < 1.5 ? Array.from({ length: 7 }, () => `<path d="M${(.2 + Math.random() * .6).toFixed(2)} ${(-p.yTail + .1).toFixed(2)} l${(-(1 + Math.random() * 2.6)).toFixed(2)} ${(Math.random() * 1.1 - .2).toFixed(2)}" stroke="#FFB938" stroke-width=".22"/>`).join('') : '';
     $('fs-fx').innerHTML = fr.phase === 'crash' ? Array.from({ length: 9 }, (_, i) => `<circle cx="${(SC.PIVX - 70 + i * 18 + Math.random() * 12).toFixed(0)}" cy="${(GROUND - 8 - Math.random() * 34).toFixed(0)}" r="${(8 + Math.random() * 14).toFixed(0)}" fill="${i % 3 ? '#E8782A' : '#3A3A3A'}" opacity=".6"/>`).join('') : (fr.phase === 'overrun' || fr.phase === 'abort') && fr.v > 1 ? Array.from({ length: 6 }, (_, i) => `<circle cx="${(SC.PIVX - 60 + i * 26 + Math.random() * 10).toFixed(0)}" cy="${(GROUND - 4 - Math.random() * 18).toFixed(0)}" r="${(6 + Math.random() * 9).toFixed(0)}" fill="#C9B98F" opacity=".45"/>`).join('') : '';
   }
@@ -463,6 +470,7 @@
 
   function select(id) {
     stopSim();
+    note('');
     S.mode = id; const bay = $('bay'), fl = $('fleet');
     document.querySelectorAll('.ftabs [data-ac]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.ac === id)));
     const links = { bay: document.querySelector('.nav nav a[data-orig="#bay"]'), tele: document.querySelector('.nav nav a[data-orig="#tele"]'), go: document.querySelector('.go') };
@@ -470,7 +478,7 @@
       
       bay.hidden = false; fl.hidden = true; $('activeName').textContent = cessna.name;
       links.bay.setAttribute('href', '#bay'); links.tele.setAttribute('href', '#tele'); links.go.setAttribute('href', '#bay');
-      document.querySelector('.foot p').innerHTML = cessna.foot;
+      $('footSpec').innerHTML = cessna.foot;
       setTimeout(() => window.dispatchEvent(new Event('resize')), 30);
       return;
     }
@@ -479,7 +487,7 @@
     bay.hidden = true; fl.hidden = false;
     $('activeName').textContent = `${a.name} (${a.airline})`;
     links.bay.setAttribute('href', '#fleet'); links.tele.setAttribute('href', '#fl-tele'); links.go.setAttribute('href', '#fleet');
-    document.querySelector('.foot p').innerHTML = `${a.name} &middot; ${a.airline} &middot; Simplified training model &middot; Weight &amp; Balance Calculator: Interactive Visual Loadmaster`;
+    $('footSpec').innerHTML = `<li>${a.name}</li><li>${a.airline}</li>`;
     S.loads = saved[id] || (saved[id] = Object.fromEntries(a.zones.map(z => [z.id, 0])));
     buildRows();
     S.ev = evaluate(a, S.loads, S.rwy.len); buildSim(); render();
@@ -502,13 +510,14 @@
       if (z.kind !== kind) return say(`${{ pax: 'Passengers', cargo: 'Cargo', fuel: 'Fuel' }[kind]} can only go in ${WHERE[kind]}.`);
       const n = amount(kind); if (!(n > 0)) { document.querySelector(`[data-fbw="${kind}"]`).focus(); return say('Type an amount in the block first.'); }
       const cur = S.loads[id] || 0, nv = Math.min(z.max, Math.round((cur + n) * 10) / 10);
+      if (nv !== cur) note('');
       S.loads[id] = nv; say(nv < cur + n ? `${z.name} is full at ${shown(z, z.max)}.` : `Added ${shown(z, n)} to ${z.name}.`); render();
     }
     function transfer(from, to) {
       const a = zone(from), b = zone(to); if (!a || !b || from === to) return;
       if (a.kind !== b.kind) return say(`${a.name} can only move to ${WHERE[a.kind]}.`);
       const mv = Math.min(S.loads[from] || 0, b.max - (S.loads[to] || 0)); if (mv <= 0) return say(`${b.name} is full.`);
-      S.loads[from] = Math.round(((S.loads[from] || 0) - mv) * 10) / 10; S.loads[to] = Math.round(((S.loads[to] || 0) + mv) * 10) / 10; say(`Moved ${shown(a, mv)} to ${b.name}.`); render();
+      S.loads[from] = Math.round(((S.loads[from] || 0) - mv) * 10) / 10; S.loads[to] = Math.round(((S.loads[to] || 0) + mv) * 10) / 10; note(''); say(`Moved ${shown(a, mv)} to ${b.name}.`); render();
     }
     const live = () => $('fleet') && $('fleet').offsetParent && !S.running;
     document.addEventListener('pointerdown', e => {
@@ -543,18 +552,19 @@
   }
 
   function init() {
-    cessna = { name: $('activeName').textContent, foot: document.querySelector('.foot p').innerHTML };
+    cessna = { name: $('activeName').textContent, foot: $('footSpec').innerHTML };
     document.querySelectorAll('.nav nav a').forEach(l => l.dataset.orig = l.getAttribute('href'));
     build();
     if (typeof LoadSheet !== 'undefined') LoadSheet.init();   // safe to call again: it only sets up once
     $('fl-ls-btn').addEventListener('click', () => { if (typeof LoadSheet !== 'undefined' && S.ac) LoadSheet.openFleet(S.ac, S.loads); });
     document.querySelector('.ftabs').addEventListener('click', e => { const b = e.target.closest('[data-ac]'); if (b && b.dataset.ac !== S.mode) select(b.dataset.ac); });
-    $('fl-presets').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; const a = S.ac; saved[a.id] = S.loads = preset(a, b.dataset.p); render(); });
+    $('fl-presets').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; const a = S.ac; saved[a.id] = S.loads = preset(a, b.dataset.p);
+      note(b.dataset.p === 'reset' ? 'Payload and fuel cleared. Handbook empty weight restored.' : `Loaded: ${b.textContent.trim()}`); render(); });
     const rows = $('fl-rows');
     rows.addEventListener('input', e => {
       const id = e.target.dataset.fs || e.target.dataset.fi; if (!id) return;
       let v = parseFloat(e.target.value); const zz = S.ac.zones.find(q => q.id === id); if (e.target.dataset.fi && zz && zz.kind !== 'pax') v = SimUI.inKg(v);
-      S.loads[id] = Number.isFinite(v) ? Math.max(0, v) : 0; render();
+      S.loads[id] = Number.isFinite(v) ? Math.max(0, v) : 0; note(''); render();
     });
     rows.addEventListener('focusout', e => { const id = e.target.dataset.fi; if (id) { const zz = S.ac.zones.find(q => q.id === id); e.target.value = +(zz && zz.kind !== 'pax' ? SimUI.outKg(S.loads[id] || 0) : (S.loads[id] || 0)).toFixed(1); } });
     window.addEventListener('units-change', ev => {

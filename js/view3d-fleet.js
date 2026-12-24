@@ -41,7 +41,8 @@ const View3DFleet = (() => {
     const fd = flightDeck(s), c0 = fd.bulkX + 1.3 * R + 0.4, c1 = s.windows[1] * s.L + 0.6, cyc = mod.ctrY(s.L * 0.45);
     pax.forEach((z, i) => {
       const x0 = i ? (pax[i - 1].arm + z.arm) / 2 + 0.15 : c0, x1 = i < pax.length - 1 ? (z.arm + pax[i + 1].arm) / 2 - 0.15 : c1, cy = cyc, half = R * (id === 'atr72' ? 0.74 : 0.8);
-      out[z.id] = { kind: 'pax', st: box(x0, x1, cy - 0.1 * R * hr, cy + 0.62 * R * hr * (id === 'a380' ? 0.7 : 1), half), floor: cy - 0.1 * R * hr, half, anchor: [(x0 + x1) / 2, cy + 0.66 * R * hr, 0] };
+      const ux0 = Math.max(x0, 0.19 * s.L), ux1 = Math.min(x1, 0.76 * s.L), up = id === 'a380' && ux1 - ux0 > 4 ? { x0: ux0, x1: ux1, floor: cy + 2.0, half: 2.55 } : null;
+      out[z.id] = { kind: 'pax', st: box(x0, x1, cy - 0.1 * R * hr, cy + 0.62 * R * hr * (id === 'a380' ? 0.7 : 1), half), floor: cy - 0.1 * R * hr, half, upper: up, anchor: [(x0 + x1) / 2, cy + 0.66 * R * hr, 0] };
     });
     cargo.forEach((z, i) => {
       const gap = Math.min(i ? z.arm - cargo[i - 1].arm : 1e9, i < cargo.length - 1 ? cargo[i + 1].arm - z.arm : 1e9), len = Math.min(s.L * (z.id === 'cb' ? 0.055 : 0.105), gap * 0.84), cy = mod.ctrY(z.arm);
@@ -79,15 +80,15 @@ const View3DFleet = (() => {
     const shoes = merge([bx(0.22, 0.07, 0.1, -0.5, 0.035, 0.11), bx(0.22, 0.07, 0.1, -0.5, 0.035, -0.11)]);
     return KIT = { seat, shirt, skin, hair, pants, shoes };
   }
-  function cabin(lay, zmax, id, crew) {
-    const k = kit(), g = new T.Group(), groups = crew ? [1, 1] : LAYOUT[id], cols = groups.reduce((a, b) => a + b, 0), aisles = groups.length - 1;
-    const q = lay.st[0], x0 = q.x0, x1 = q.x1, floor = lay.floor, usable = lay.half * 2 * 0.92, aisleW = 0.5, seatW = Math.min(0.52, (usable - aisles * aisleW) / cols);
+  function deck(P, zmax, groups, crew) {
+    const k = kit(), g = new T.Group(), cols = groups.reduce((a, b) => a + b, 0), aisles = groups.length - 1;
+    const x0 = P.x0, x1 = P.x1, floor = P.floor, usable = P.half * 2 * 0.92, aisleW = 0.5, seatW = Math.min(0.52, (usable - aisles * aisleW) / cols);
     const rows = Math.ceil(zmax / cols), pitch = (x1 - x0) / rows, sc = clamp(pitch / 0.86, 0.55, 1.15), total = cols * seatW + aisles * aisleW;
     const slots = []; for (let i = 0; i < rows * cols; i++) {
       const row = Math.floor(i / cols), c = i % cols; let off = 0, gi = 0, rem = c; while (rem >= groups[gi]) { rem -= groups[gi]; gi++; off += aisleW; }
       slots.push([x0 + (row + 0.5) * pitch, floor, -total / 2 + c * seatW + seatW / 2 + off]);
     }
-    const mk = (geo, mat, n) => new T.InstancedMesh(geo, mat, n), std = (c, r = 0.7) => new T.MeshStandardMaterial({ color: c, roughness: r }), W = new T.MeshStandardMaterial({ roughness: 0.7 });
+    const mk = (geo, mat, n) => { const im = new T.InstancedMesh(geo, mat, n); im.frustumCulled = false; return im; }, std = (c, r = 0.7) => new T.MeshStandardMaterial({ color: c, roughness: r }), W = new T.MeshStandardMaterial({ roughness: 0.7 });
     const n = Math.min(zmax, slots.length), seats = mk(k.seat, std(0x3B4A63, 0.85), n), shirt = mk(k.shirt, W, n), skin = mk(k.skin, W, n), hair = mk(k.hair, W, n), pants = mk(k.pants, std(0x2B3340, 0.85), n), shoes = mk(k.shoes, std(0x111111, 0.5), n);
     const m = new T.Matrix4(), col = new T.Color(); let r = 5; const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
     const shirts = [0x0E7490, 0x1D4ED8, 0xBE185D, 0x15803D, 0xB45309, 0x7C3AED, 0x475569, 0xDC2626, 0xF1F5F9, 0x111827], skins = [0xF1C7A0, 0xD9A57B, 0xB98160, 0x8D5A3B, 0x6B4226], hairs = [0x1C1917, 0x3F2A1D, 0x7A5230, 0xC8A468, 0x6B7280, 0x0F0F10];
@@ -102,10 +103,17 @@ const View3DFleet = (() => {
     g.userData = { set: c => people.forEach(im => { im.count = Math.min(c, n); }), seatCount: n, aisleZ, aisleW, total }; return g;
   }
 
+  function cabin(lay, zmax, id, crew) {
+    const q = lay.st[0], main = { x0: q.x0, x1: q.x1, floor: lay.floor, half: lay.half };
+    if (!lay.upper) return deck(main, zmax, crew ? [1, 1] : LAYOUT[id], crew);
+    const zm = Math.round(zmax * 0.62), a = deck(main, zm, LAYOUT[id]), u = deck(lay.upper, zmax - zm, [2, 4, 2]), g = new T.Group(); g.add(a, u);
+    g.userData = Object.assign({}, a.userData, { set: c => { const m = Math.round(c * 0.62); a.userData.set(m); u.userData.set(c - m); }, seatCount: a.userData.seatCount + u.userData.seatCount, upper: u.userData });
+    return g;
+  }
   function bags(lay, id) {
     const q = lay.st[0], x0 = q.x0, x1 = q.x1, y0 = q.y0 + 0.05, h = q.y1 - q.y0, hz = Math.abs(q.z) * 0.88, g = new T.Group();
     const cols = id === 'atr72' ? 2 : 3, rows = Math.max(2, Math.round((x1 - x0) / 0.8)), layers = 2, cap = rows * cols * layers;
-    const geo = new T.BoxGeometry(1, 1, 1), mat = new T.MeshStandardMaterial({ roughness: 0.6 }), im = new T.InstancedMesh(geo, mat, cap), m4 = new T.Matrix4(), c = new T.Color();
+    const geo = new T.BoxGeometry(1, 1, 1), mat = new T.MeshStandardMaterial({ roughness: 0.6 }), im = new T.InstancedMesh(geo, mat, cap); im.frustumCulled = false; const m4 = new T.Matrix4(), c = new T.Color();
     const pal = [0x1F2937, 0x7F1D1D, 0x1E3A8A, 0x065F46, 0x92400E, 0x4B5563, 0xB91C1C, 0x0F766E]; let r = 11; const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
     let k = 0;
     for (let l = 0; l < layers; l++) for (let rw = 0; rw < rows; rw++) for (let cl = 0; cl < cols; cl++, k++) {
@@ -113,7 +121,11 @@ const View3DFleet = (() => {
       m4.makeScale(w, hh, d); m4.setPosition(x1 - (rw + 0.5) * (x1 - x0) / rows, y0 + l * h / layers + hh / 2, -hz + (cl + 0.5) * hz * 2 / cols);
       im.setMatrixAt(k, m4); im.setColorAt(k, c.setHex(pal[(rnd() * pal.length) | 0]));
     }
-    im.count = 0; g.add(im); g.userData = { set: n => { im.count = n; }, cap }; return g;
+    // empty container slots stay visible as faint boxes with edges; the load fills them with solid baggage
+    const eg = new T.BoxGeometry(1, 1, 1), ed = new T.EdgesGeometry(eg), ep = [], gm = new T.InstancedMesh(eg, new T.MeshBasicMaterial({ color: 0xCBD5E1, transparent: true, opacity: 0.1, depthWrite: false }), cap), mm = new T.Matrix4(); gm.frustumCulled = false;
+    for (let i = 0; i < cap; i++) { im.getMatrixAt(i, mm); gm.setMatrixAt(i, mm); const v = new T.Vector3(); for (let q = 0; q < ed.attributes.position.count; q++) { v.fromBufferAttribute(ed.attributes.position, q).applyMatrix4(mm); ep.push(v.x, v.y, v.z); } }
+    const wf = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(ep, 3)), new T.LineBasicMaterial({ color: 0x94A3B8, transparent: true, opacity: 0.7 }));
+    im.count = 0; g.add(im, gm, wf); g.userData = { set: n => { im.count = n; }, cap }; return g;
   }
 
   /* ---------------- interior: flight deck behind its own bulkhead, entry galleys, floor, aisles, overhead bins ---------------- */
@@ -138,6 +150,16 @@ const View3DFleet = (() => {
     add(ent1 - ent0, 0.05, 0.9, (ent0 + ent1) / 2, floor + 0.9, 0, steel);                                          // service counter
     // aft galley and lavatories
     const a1 = cx1 + 0.1; [-1, 1].forEach(sd => add(1.2, H - 0.25, 0.9, cx1 - 0.55, floor + (H - 0.25) / 2, sd * (half - 0.5), sd < 0 ? steel : panel));
+    // ---- A380 upper deck: floor slab, aisle strips, bins and a light strip
+    const U = zones[paxZ[0].id].lay.upper;
+    if (U) {
+      const ux1 = Math.max(...paxZ.map(z => zones[z.id].lay.upper ? zones[z.id].lay.upper.x1 : 0)), ux0 = U.x0, uh = U.half, ud = zones[paxZ[0].id].extra.userData.upper;
+      add(ux1 - ux0, 0.1, uh * 2.06, (ux0 + ux1) / 2, U.floor - 0.05, 0, carpet);
+      ud.aisleZ.forEach(az => add(ux1 - ux0, 0.012, ud.aisleW * 0.8, (ux0 + ux1) / 2, U.floor + 0.008, az, aisle));
+      for (let x = ux0 + 0.2; x + binLen < ux1; x += binLen + binGap) [-1, 1].forEach(sd => add(binLen, 0.3, 0.46, x + binLen / 2, U.floor + 1.72, sd * (uh - 0.26), panel));
+      add(ux1 - ux0, 0.03, 0.12, (ux0 + ux1) / 2, U.floor + 1.88, 0, emi(0xFFF3D0));
+      add(1.2, 1.7, 0.9, ux0 + 0.7, U.floor + 0.85, -(uh - 0.5), steel); add(1.2, 1.7, 0.9, ux1 - 0.7, U.floor + 0.85, uh - 0.5, panel);
+    }
     // ---- flight deck
     const fh = fd.half, fx = fd.seatX, top = floor + H - 0.1;
     add(fd.bulkX - 0.6, 0.05, fh * 2, (fd.bulkX + 0.6) / 2, floor - 0.025, 0, carpet);
@@ -154,12 +176,12 @@ const View3DFleet = (() => {
       if (id === 'a320' || id === 'a380') { add(0.05, 0.22, 0.05, fx - 0.5, floor + 0.78, sd * (fh - 0.12), dark, 0.25); add(0.09, 0.05, 0.07, fx - 0.52, floor + 0.9, sd * (fh - 0.12), dark); }
       else { const st = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, 0.55, 8), dark); st.rotation.z = 1.2; st.position.set(fx - 0.6, floor + 0.8, sd * 0.45); g.add(st); const w = new T.Mesh(new T.TorusGeometry(0.15, 0.02, 8, 18), dark); w.rotation.y = Math.PI / 2; w.position.set(fx - 0.78, floor + 0.88, sd * 0.45); g.add(w); }
     });
-    g.add(crewPair(fx, floor, Math.min(0.55, fh * 0.5)));
+    g.userData.crew = crewPair(fx, floor, Math.min(0.55, fh * 0.5));
     return g;
   }
   function crewPair(x, floor, zoff) {
     const k = kit(), g = new T.Group(), std = (c, r = 0.7) => new T.MeshStandardMaterial({ color: c, roughness: r }), W = new T.MeshStandardMaterial({ roughness: 0.7 }), n = 2;
-    const mk = (geo, mat) => new T.InstancedMesh(geo, mat, n), seats = mk(k.seat, std(0x1F2937, 0.85), n), shirt = mk(k.shirt, W, n), skin = mk(k.skin, W, n), hair = mk(k.hair, W, n), pants = mk(k.pants, std(0x111A33, 0.85), n), shoes = mk(k.shoes, std(0x0B0B0B, 0.5), n);
+    const mk = (geo, mat) => { const im = new T.InstancedMesh(geo, mat, n); im.frustumCulled = false; return im; }, seats = mk(k.seat, std(0x1F2937, 0.85), n), shirt = mk(k.shirt, W, n), skin = mk(k.skin, W, n), hair = mk(k.hair, W, n), pants = mk(k.pants, std(0x111A33, 0.85), n), shoes = mk(k.shoes, std(0x0B0B0B, 0.5), n);
     const m = new T.Matrix4(), col = new T.Color(), sk = [0xD9A57B, 0xF1C7A0], hr = [0x1C1917, 0x3F2A1D];
     [-1, 1].forEach((sd, i) => { m.compose(new T.Vector3(x, floor, sd * zoff), new T.Quaternion(), new T.Vector3(1.08, 1.08, 1.08)); [seats, shirt, skin, hair, pants, shoes].forEach(im => im.setMatrixAt(i, m)); shirt.setColorAt(i, col.setHex(0xF8FAFC)); skin.setColorAt(i, col.setHex(sk[i])); hair.setColorAt(i, col.setHex(hr[i])); });
     g.add(seats, shirt, skin, hair, pants, shoes);
@@ -190,7 +212,7 @@ const View3DFleet = (() => {
       if (l.kind === 'cargo') { zn.extra = bags(l, ac.id); iair.add(zn.extra); }
       zones[z.id] = zn;
     });
-    iair.add(interior(ac, mod, lay, zones));
+    const intr = interior(ac, mod, lay, zones); air.add(intr); iair.add(intr.userData.crew);   // cabin structure stays inside the skin; the crew show through it like the Cessna's
     // CG envelope rails under the belly, limit caps and cross bars, live CG slice and plumb line (same parts as the Cessna view)
     const rails = [], caps = [], railZ = Math.min(4, s.R * 0.9), mk = (c, o) => new T.MeshBasicMaterial(Object.assign({ color: c }, o || {}));
     const dash = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(-4, REF_Y, 0), new T.Vector3(s.L + 4, REF_Y, 0)]), new T.LineDashedMaterial({ color: 0x0F4C81, dashSize: 1.0, gapSize: 0.5 })); dash.computeLineDistances(); air.add(dash);
@@ -288,10 +310,25 @@ const View3DFleet = (() => {
       if (!showZones || tmp.z > 1 || sx < 24 || sx > w - 24 || sy < 36 || sy > h - 42) { c.hidden = true; return; }
       c.hidden = false; const a = c.querySelector('.z3-arm'); if (a) a.style.display = compact ? 'none' : ''; shown.push({ c, sx, sy, cw: (c.offsetWidth || 90) * cs, ch: (c.offsetHeight || 44) * cs });
     });
-    shown.sort((a, b) => a.sy - b.sy);
-    for (let pass = 0; pass < 4; pass++) for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) { const a = shown[i], b = shown[j]; if (Math.abs(a.sx - b.sx) < (a.cw + b.cw) / 2 && Math.abs(a.sy - b.sy) < (a.ch + b.ch) / 2) b.sy = a.sy + (a.ch + b.ch) / 2 + 2; }
-    if (cs < 0.72 && shown.length > 1) { shown.sort((p, q) => p.sx - q.sx); const gap = 4, tot = shown.reduce((t, c) => t + c.cw + gap, -gap), mid = shown.reduce((t, c) => t + c.sx, 0) / shown.length, ty = Math.max(70, Math.min(...shown.map(c => c.sy)) - 40); let x = Math.max(8, Math.min(w - 8 - tot, mid - tot / 2)); shown.forEach(c => { c.sx = x + c.cw / 2; c.sy = ty; x += c.cw + gap; }); }
-    shown.forEach(s => { s.c.style.transform = `translate(-50%, -50%) translate(${s.sx.toFixed(1)}px, ${Math.min(h - 44, s.sy).toFixed(1)}px) scale(${cs.toFixed(3)})`; });
+    // keep every card on screen and apart from the others: push overlapping pairs apart along the shorter overlap, re-clamping each pass
+    const gapPx = 4, xl = c => c.cw / 2 + 6, yt = c => 46 + c.ch / 2, yb = c => h - 48 - c.ch / 2;
+    if (cs < 0.72 && shown.length > 1) { shown.sort((p, q) => p.sx - q.sx); const tot = shown.reduce((t, c) => t + c.cw + gapPx, -gapPx), mid = shown.reduce((t, c) => t + c.sx, 0) / shown.length, ty = Math.max(70, Math.min(...shown.map(c => c.sy)) - 40); let x = Math.max(8, Math.min(w - 8 - tot, mid - tot / 2)); shown.forEach(c => { c.sx = x + c.cw / 2; c.sy = ty; x += c.cw + gapPx; }); }
+    else {
+      shown.sort((p, q) => p.sy - q.sy || p.sx - q.sx);
+      for (let it = 0; it < 60; it++) {
+        let moved = false;
+        for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) {
+          const a = shown[i], b = shown[j], dx = b.sx - a.sx, dy = b.sy - a.sy, ox = (a.cw + b.cw) / 2 + gapPx - Math.abs(dx), oy = (a.ch + b.ch) / 2 + gapPx - Math.abs(dy);
+          if (ox > 0 && oy > 0) {
+            moved = true;
+            if (oy <= ox * 0.9) { const d = (dy >= 0 ? 1 : -1) * oy / 2 * 1.02; a.sy -= d; b.sy += d; } else { const d = (dx >= 0 ? 1 : -1) * ox / 2 * 1.02; a.sx -= d; b.sx += d; }
+          }
+        }
+        shown.forEach(c => { c.sx = clamp(c.sx, xl(c), Math.max(xl(c), w - xl(c))); c.sy = clamp(c.sy, yt(c), Math.max(yt(c), yb(c))); });
+        if (!moved) break;
+      }
+    }
+    shown.forEach(s => { s.c.style.transform = `translate(-50%, -50%) translate(${s.sx.toFixed(1)}px, ${s.sy.toFixed(1)}px) scale(${cs.toFixed(3)})`; });
     let last = -999; ticks.forEach(t => { const p = proj(t.x, 0.05, fs * (HALF + 8.5), w, h); if (!p || p.x < 24 || p.x > w - 24 || p.y < 36 || p.y > h - 34 || Math.abs(p.x - last) < 36) { t.el.hidden = true; return; } last = p.x; t.el.hidden = false; t.el.style.transform = `translate(-50%, -50%) translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`; });
     const bz = fs * (HALF + 0.8), pv = proj(ent.gx - ent.xo, 0.3, bz, w, h), dm = proj(-ent.xo, 0.1, bz, w, h);
     badge(pivotEl, pv, w, h, 14); badge(datumEl, dm, w, h, dm && pv && Math.abs(dm.x - pv.x) < 135 && Math.abs(dm.y - pv.y) < 28 ? -30 : 12);
@@ -369,7 +406,7 @@ const View3DFleet = (() => {
       scene = new T.Scene(); inner = new T.Scene(); camera = new T.PerspectiveCamera(35, 16 / 9, 0.5, 7000);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); if (T.sRGBEncoding) renderer.outputEncoding = T.sRGBEncoding;
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.autoClear = false; cv.style.touchAction = 'none';
-      hemi = new T.HemisphereLight(0xffffff, 0x666666, 0.6); sun = new T.DirectionalLight(0xffffff, 1.2); sun.position.set(-60, 95, 70); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004;
+      hemi = new T.HemisphereLight(0xffffff, 0x666666, 0.6); sun = new T.DirectionalLight(0xffffff, 1.2); sun.position.set(-60, 95, 70); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.08;
       Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 420 }); fill = new T.DirectionalLight(0xBAE6FD, 0.3); fill.position.set(60, 40, -60); scene.add(hemi, sun, sun.target, fill);
       ihemi = new T.HemisphereLight(0xffffff, 0x666666, 0.7); isun = new T.DirectionalLight(0xffffff, 1.0); isun.position.set(-60, 95, 70); inner.add(ihemi, isun);
       raycaster = new T.Raycaster(); pointer = new T.Vector2(); wire(cv, st); initialized = true;
@@ -379,6 +416,7 @@ const View3DFleet = (() => {
       zoneBtn = document.createElement('button'); zoneBtn.type = 'button'; zoneBtn.style.cssText = 'position:absolute;top:10px;right:10px;z-index:5;padding:6px 12px;font:600 12px/1.2 inherit;font-family:inherit;color:#0F4C81;background:#fff;border:1px solid #CBD5E1;border-radius:8px;cursor:pointer;min-height:32px';
       zoneBtn.addEventListener('click', () => { showZones = !showZones; syncZoneBtn(); refresh(lastAc, lastE, lastLoads, hoverId, dragFrom); render(); }); st.appendChild(zoneBtn); syncZoneBtn();
     }
+    Env3D.todBar($('fl-tray'), $('fl-tab3d'));
     if (!envGroup) buildEnv();
     useAircraft(ac);
   }
@@ -397,7 +435,7 @@ const View3DFleet = (() => {
       const zn = ent.zones[z.id], card = cards[z.id], wt = loads[z.id] || 0, f = clamp(wt / z.max, 0, 1), over = wt > z.max + 1e-6, act = z.id === hlA || z.id === hlB, col = act ? 0x0284C7 : over ? 0xB91C1C : zn.base;
       zn.boxes.forEach(({ mesh, wire }) => { mesh.material.color.setHex(col); wire.material.color.setHex(act ? 0x38BDF8 : col); mesh.material.opacity = act ? 0.34 : wt > 0 ? 0.2 : 0.1; wire.material.opacity = act ? 1 : wt > 0 ? 0.95 : 0.6; if (!showZones && !act) mesh.material.opacity = 0; wire.visible = showZones || act; });
       if (zn.kind === 'pax' && zn.extra) { zn.extra.userData.set(Math.min(Math.round(wt), z.max)); zn.extra.visible = true; }
-      if (zn.kind === 'cargo' && zn.extra) { const n = wt <= 0 ? 0 : Math.min(zn.extra.userData.cap, Math.max(1, Math.ceil(f * zn.extra.userData.cap))); zn.extra.userData.set(n); zn.extra.visible = n > 0; zn.extra.children[0].material.emissive.setHex(over ? 0x7F1D1D : 0x000000); }
+      if (zn.kind === 'cargo' && zn.extra) { const n = wt <= 0 ? 0 : Math.min(zn.extra.userData.cap, Math.max(1, Math.ceil(f * zn.extra.userData.cap))); zn.extra.userData.set(n); zn.extra.visible = true; zn.extra.children[0].material.emissive.setHex(over ? 0x7F1D1D : 0x000000); }
       zn.fills.forEach(fl => { fl.liq.visible = wt > 0; if (wt > 0) { fl.liq.geometry.dispose(); fl.liq.geometry = prism(fillOf(fl.st, f)); fl.liq.material.color.setHex(over ? 0xDC2626 : 0x3B82F6); fl.liq.material.emissive.setHex(over ? 0x7F1D1D : 0x1E3A8A); } });
       if (card) { const w = card.querySelector(`[data-z3wt="${z.id}"]`); if (w) w.textContent = lastFmt(z, wt); card.classList.toggle('loaded', wt > 0); if (!showZones) card.hidden = true; card.classList.toggle('active', act); card.classList.toggle('over', over); }
     });

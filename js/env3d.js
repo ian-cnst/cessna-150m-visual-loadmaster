@@ -111,5 +111,19 @@ const Env3D = (() => {
     return g;
   }
   const preset = tk => HUES[tk] || HUES.day;
-  return { build, runwayMarks, preset };
+  /* Time of day control that sits at the end of the payload tray (beside Passengers, Cargo and Fuel). It is shown only while the 3D tab is
+     open, because the 2D view has its own time-of-day control. Shared by the Cessna and the airliner views so they match. */
+  function todBar(tray, tabBtn) {
+    if (!tray || tray.querySelector(':scope > .tray-tod') || tray.dataset.todBar) return; tray.dataset.todBar = '1';
+    const cur = (window.FleetScene && FleetScene.tod) || 'day', seg = document.createElement('div');
+    seg.className = 'fl-seg fl-tod tray-tod'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Time of day'); seg.style.marginLeft = 'auto';
+    seg.innerHTML = [['day', 'Day'], ['afternoon', 'Afternoon'], ['night', 'Night']].map(([k, n]) => `<button type="button" data-t="${k}" aria-pressed="${k === cur}">${n}</button>`).join('');
+    seg.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b || !window.FleetScene) return; FleetScene.tod = b.dataset.t; window.dispatchEvent(new Event('tod-change')); });
+    window.addEventListener('tod-change', () => { const t = (window.FleetScene && FleetScene.tod) || 'day'; seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.t === t))); });
+    const sync = () => { const on = !!(tabBtn && tabBtn.getAttribute('aria-selected') === 'true'); seg.hidden = !on; seg.style.display = on ? '' : 'none'; };
+    if (tabBtn && typeof MutationObserver !== 'undefined') new MutationObserver(sync).observe(tabBtn, { attributes: true, attributeFilter: ['aria-selected'] });
+    sync(); tray.appendChild(seg);
+    if (typeof MutationObserver !== 'undefined') new MutationObserver(() => { if (seg.parentNode !== tray) tray.appendChild(seg); }).observe(tray, { childList: true });   // the tray is rebuilt on unit changes
+  }
+  return { build, runwayMarks, preset, todBar };
 })();

@@ -413,3 +413,46 @@
 /* Airliner 3D inspection: the canvas fills the same stage as the Cessna one */
 #fl3-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
 #fl3-canvas:active { cursor: grabbing; }
+/* Cessna Load Manifest: zone icon centred vertically in the row, same as the airliner manifest */
+#rows > tr > td:first-child {
+  position: relative;
+  padding-left: 48px;
+}
+#rows > tr > td:first-child .zn {
+  position: static;
+  display: block;
+}
+#rows > tr > td:first-child small {
+  display: block;
+  margin-left: 0;
+}
+#rows > tr > td:first-child .zn .ico {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+@media (max-width: 700px) {
+  #rows > tr > td:first-child {
+    padding-left: 40px;
+  }
+  #rows > tr > td:first-child .zn .ico {
+    left: 0;
+  }
+}
+
+/* Airliner view section: same vertical rhythm as the Cessna panel.
+   Cessna = hint, 20px message line, controls (34px below the hint) and 30px below the result. */
+.panel > #fl-view2d,
+.panel > #fl-view3d { margin-top: 6px; margin-bottom: 18px; }
+/* "Loaded: Preset N" line, in the same spot as the Cessna's */
+#fl-loaded { min-height: 20px; font-size: 13px; line-height: 20px; font-weight: 700; color: var(--warn); }
+@media (max-width: 700px) {
+  /* the Cessna drops its empty message line on phones, so the gap closes to the hint margin */
+  .panel > #fl-view2d,
+  .panel > #fl-view3d { margin-top: 12px; }
+  #fl-loaded:empty { display: none; }
+}

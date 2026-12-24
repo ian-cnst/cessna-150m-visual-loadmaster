@@ -28,7 +28,7 @@
     if (sim.code === 'crash') bad.push('Cannot sustain a climb: lifts off, stalls and crashes');
     if (sim.code === 'norotate') bad.push('Nose-heavy: the elevator cannot rotate the aircraft');
     if (sim.code === 'tailstrike') bad.push('Tail strike on rotation: takeoff abandoned');
-    if (loads.fuel <= 0) warn.push('No fuel on board');
+    if (loads.fuel <= 0) warn.push('No fuel loaded');
     if (sim.code === 'ok' && !sim.tofl) warn.push('Hot and high: the climb is marginal and may not clear a 50 ft obstacle');
     if (sim.code === 'ok' && sim.tofl / S.rwy.len >= .85) warn.push(`Takeoff uses ${Math.round(sim.tofl / S.rwy.len * 100)}% of the runway`);
     if (r.cgState === 'ok' && (r.cg - r.fwd < .9 || ac.aftLimit - r.cg < .9)) warn.push('CG is within 0.9 in of a limit');

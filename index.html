@@ -52,7 +52,7 @@
       <button type="button" data-test="2"><b>Test 2:</b> Forward CG Limit Check</button>
       <button type="button" data-test="3"><b>Test 3:</b> Aft CG &amp; Baggage Exceedance</button>
       <button type="button" data-test="fwd"><b>Test 4:</b> Hypothetical BEW Shift</button>
-      <button type="button" class="reset" data-test="reset">Reset Empty</button>
+      <button type="button" class="reset" data-test="reset">Clear All Loads</button>
     </div>
   </section>
 
@@ -186,7 +186,13 @@
   </main>
   </div>
 
-  <footer class="foot"><p>Cessna 150M (1977) &middot; Standard tanks &middot; Weight &amp; Balance Calculator: Interactive Visual Loadmaster</p><p>DPR Aviation College group performance task.</p></footer>
+  <footer class="foot">
+    <div class="foot-id">
+      <p class="foot-title">Weight &amp; Balance Calculator: Interactive Visual Loadmaster</p>
+      <ul class="foot-spec" id="footSpec" aria-label="Selected aircraft"><li>Cessna 150M (1977)</li></ul>
+    </div>
+    <p class="foot-credit">DPR Aviation College performance task.</p>
+  </footer>
 
   <script src="https://unpkg.com/three@0.147.0/build/three.min.js"></script>
   <script src="js/data.js"></script>

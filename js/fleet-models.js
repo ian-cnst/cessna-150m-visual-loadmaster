@@ -215,7 +215,8 @@ const FleetModels = (() => {
   const M = {};
   function mats(id, s) {
     if (M[id]) return M[id];
-    const body = new T.MeshStandardMaterial({ map: fuselageTexture(id, s), roughness: 0.34, metalness: 0.06 });
+    const body = new T.MeshStandardMaterial({ map: fuselageTexture(id, s), roughness: 0.34, metalness: 0.06, side: T.DoubleSide, transparent: true, depthWrite: false });
+    ghostSkin(body, s, COL(id).body);
     const wl = { b777: '#EEF0F2', a320: '#EDEFF2', a380: '#EBE6DA', atr72: '#F1F2F0' }[id];
     const wing = new T.MeshStandardMaterial({ map: wingTexture(wl), roughness: 0.45, metalness: 0.05, side: T.DoubleSide });
     const fin = new T.MeshStandardMaterial({ map: finTexture(id), roughness: 0.38, metalness: 0.04, side: T.DoubleSide });
@@ -232,6 +233,26 @@ const FleetModels = (() => {
       fair: new T.MeshStandardMaterial({ color: id === 'a380' ? '#CFC9BB' : '#D3D7DD', roughness: 0.5 }),
       glass: new T.MeshStandardMaterial({ color: '#10161E', roughness: 0.12, metalness: 0.5 })
     };
+  }
+  /* The fuselage skin between the flight deck and the aft holds is part see-through, so the cabin structure shows inside the aircraft with correct
+     depth while the aircraft body (plain panels, livery, rim) stays readable. The nose and tail cone stay solid. The livery (name, stripes, windows,
+     doors) is held at a medium density so it never hides the payload, which is drawn on top by the 3D view like the Cessna's. */
+  function ghostSkin(mat, s, bodyHex) {
+    const L = s.L, u = { uGhost: { value: new T.Vector4(0.03 * L, 0.062 * L, 0.835 * L, 0.915 * L) }, uAlpha: { value: 0.2 }, uBody: { value: new T.Color(bodyHex).convertSRGBToLinear() } };
+    mat.userData.ghost = u;
+    mat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = 'varying float vGx;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGx = position.x;');
+      sh.fragmentShader = 'varying float vGx; uniform vec4 uGhost; uniform float uAlpha; uniform vec3 uBody;\n' + sh.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\n float paintMk = length(diffuseColor.rgb - uBody); if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.80, 0.83, 0.88);')
+        .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+          float gz = smoothstep(uGhost.x, uGhost.y, vGx) * (1.0 - smoothstep(uGhost.z, uGhost.w, vGx));
+          float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);
+          float ga = gl_FrontFacing ? clamp(uAlpha + fr * 0.4, 0.0, 1.0) : 0.3;
+          if (gl_FrontFacing) ga = max(ga, smoothstep(0.03, 0.2, paintMk) * 0.62);
+          gl_FragColor.a = mix(1.0, ga, gz);`);
+    };
+    mat.customProgramCacheKey = () => 'ghostSkin2';
   }
   function nacelle(e, m, atr) {
     const g = new T.Group(), D = e.D, L = e.L, r = D / 2;

@@ -92,7 +92,7 @@ const View = {
 
     air += tag('g', { id: 'cgptr', 'pointer-events': 'none' },
       tag('path', { id: 'cgmark', d: `M0 ${ay + 3} l-7 12 h14 Z`, fill: OK, stroke: '#fff', 'stroke-width': 1.25 }) +
-      tag('rect', { id: 'cgbadge', x: -41, y: ay + 16, width: 82, height: 18, rx: 3, fill: '#fff', stroke: OK, 'stroke-width': 1.5 }) +
+      tag('rect', { id: 'cgbadge', x: -118, y: ay + 16, width: 236, height: 18, rx: 3, fill: '#fff', stroke: OK, 'stroke-width': 1.5 }) +
       text(0, ay + 28, '', { id: 'cgtext', class: 'num', 'font-size': 11, 'font-weight': 700, fill: OK }));
 
     out += tag('g', { id: 'airframe', style: `transform-box:view-box;transform-origin:${px}px ${GROUND}px` }, air);
@@ -130,11 +130,11 @@ const View = {
     $('nosegear').style.transform = `translateY(${squat}px)`;
 
     const cgColor = r.cgState === 'ok' ? OK : BAD;
-    $('cgptr').style.transform = `translateX(${Math.max(48, Math.min(952, X(r.cg)))}px)`;
+    $('cgptr').style.transform = `translateX(${Math.max(122, Math.min(878, X(r.cg)))}px)`;
     $('cgmark').setAttribute('fill', cgColor);
     $('cgbadge').setAttribute('stroke', cgColor);
     $('cgtext').setAttribute('fill', cgColor);
-    $('cgtext').textContent = `CG ${fmt(r.cg, 2)}`;
+    $('cgtext').textContent = `CG ${fmt(r.cg, 2)} in \u00B7 limits ${fmt(r.fwd, 2)} to ${fmt(ac.aftLimit, 1)} in`;
 
     const fx = X(r.fwd);
     $('envbar').setAttribute('x1', fx); $('limFWD').setAttribute('x1', fx); $('limFWD').setAttribute('x2', fx);

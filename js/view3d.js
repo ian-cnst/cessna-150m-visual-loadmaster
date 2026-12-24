@@ -1221,6 +1221,7 @@ const View3D = (() => {
       stage.appendChild(zoneBtn);
       syncZoneBtn();
     }
+    Env3D.todBar($('tray'), $('tab3d'));
     buildEnvironment(ac);
     buildAircraft3D(ac);
     buildOverlayLabels(ac);
