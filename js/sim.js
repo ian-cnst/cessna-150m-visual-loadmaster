@@ -12,8 +12,12 @@
 
   function thrust(a, v, sig) {
     const s = a.sim;
-    if (s.power) return Math.min(s.tStat * s.tk, s.tk * s.eta * s.power / Math.max(v, 1)) * Math.pow(sig, 0.9);   // piston/turboprop power falls with density
-    return s.t0 * s.tk * (1 - 0.0021 * v) * Math.pow(sig, 0.8);                                                  // turbofan thrust falls with density
+    const safeSig = Number.isFinite(sig) && sig > 0 ? sig : 1;
+    const safeV = Number.isFinite(v) ? Math.max(0, v) : 0;
+    let raw;
+    if (s.power) raw = Math.min(s.tStat * s.tk, s.tk * s.eta * s.power / Math.max(safeV, 1)) * Math.pow(safeSig, 0.9);   // piston/turboprop power falls with density
+    else raw = s.t0 * s.tk * (1 - 0.0021 * safeV) * Math.pow(safeSig, 0.8);                                                  // turbofan thrust falls with density
+    return Number.isFinite(raw) ? Math.max(0, raw) : 0;
   }
 
   /* Reference speeds for a mass (m/s). VR = 1.14 x stall speed in takeoff configuration. */
@@ -24,11 +28,16 @@
 
   /* p: { mass, cgPct, fwdLim, aftLim, rwy (m), frames (bool) } */
   function run(a, p) {
-    const s = a.sim, m = p.mass, R = p.rwy, dt = 0.05, rho = p.rho || density(cond.elev, cond.temp), sig = rho / RHO0, sp = speeds(a, m, rho);
+    const s = a.sim, m = Math.max(1, Number(p.mass) || 1), R = Number(p.rwy) || 0, dt = 0.05;
+    const rawRho = p.rho || density(cond.elev, cond.temp);
+    const rho = Number.isFinite(rawRho) && rawRho > 0 ? rawRho : RHO0;
+    const sig = rho / RHO0, sp = speeds(a, m, rho);
     const obs = s.obs || FT35, hEnd = s.hEnd || 90, gain = s.exGain || 1;   // obstacle height, last frame height, CG sensitivity
     const def = gain * Math.max(0, p.fwdLim - p.cgPct), ex = gain * Math.max(0, p.cgPct - p.aftLim);
     const noRotate = def > 3;                                   // elevator cannot rotate the nose
-    let doom = !!p.doom || (p.mtow && m > p.mtow * 1.02) || ex > 0;     // overloaded or CG aft of the limit: cannot sustain a climb
+    const initialDoom = !!p.doom || (p.mtow && m > p.mtow * 1.02) || ex > 0;
+    let doom = initialDoom;                                     // overloaded or CG aft of the limit: cannot sustain a climb
+    let climbFail = false;                                      // tracks mid-air climb loss separately from initial doom
     const vrot = sp.vr * (1 + 0.05 * def), vlof = vrot * 1.04;
     const pitchRate = 3 * (1 + 0.5 * ex), pitchMax = noRotate ? 1.5 : 7 + 1.2 * ex;
     const tailStrikeRoll = !noRotate && pitchMax >= a.tailAngle;
@@ -37,11 +46,16 @@
     let overrunAt = null, grad = null;
     const push = () => { if (p.frames) frames.push({ t, x, v, h, pitch, phase, tail }); };
     push();
-    while (t < 180) {
+    const maxSteps = Math.ceil(180 / dt);
+    for (let step = 0; step < maxSteps && t < 180; step++) {
       if (phase === 'roll') {
-        const f = Math.min(1, (v / vlof) ** 2);
-        const acc = (thrust(a, v, sig) - 0.5 * rho * v * v * s.S * s.cdg - 0.02 * m * G * (1 - f)) / m;
-        v += acc * dt; x += v * dt;
+        const f = Math.min(1, (v / Math.max(vlof, 1e-6)) ** 2);
+        const tt = thrust(a, v, sig);
+        const acc = (tt - 0.5 * rho * v * v * s.S * s.cdg - 0.02 * m * G * (1 - f)) / m;
+        const nextV = Number.isFinite(acc) ? Math.max(0, v + acc * dt) : v;
+        if (nextV <= 0.05 && v <= 0.05 && tt <= 0.02 * m * G) { stopped = true; t += dt; push(); break; }
+        v = nextV;
+        x += v * dt;
         if (v >= vrot) pitch = Math.min(pitch + pitchRate * dt, tailStrikeRoll ? a.tailAngle : pitchMax);
         if (tailStrikeRoll && pitch >= a.tailAngle) { tail = true; phase = 'abort'; }      // tail drags: takeoff is abandoned
         else if (v >= vlof && pitch >= (tailStrikeRoll ? a.tailAngle : 5.5)) { phase = 'air'; lof = x; }
@@ -58,7 +72,7 @@
         gamma = Math.max(-0.02, Math.min(0.22, (tt - da) / (m * G)));
         if (grad === null) grad = gamma;
         airT += dt;
-        if (gamma < 0.004 && airT > 2 && h < obs) { doom = true; airT = 2.5; }      // no excess power to climb (hot, high or heavy): settles back and crashes
+        if (gamma < 0.004 && airT > 2 && h < obs) { doom = true; climbFail = true; airT = 2.5; }      // no excess power to climb (hot, high or heavy): settles back and crashes
         v = Math.min(v + 1.5 * dt, sp.v2 + 3);
         h += v * Math.sin(gamma) * dt; x += v * Math.cos(gamma) * dt;
         pitch += ((gamma * 57.3 + 5) - pitch) * Math.min(1, 2 * dt);
@@ -78,7 +92,8 @@
     else if (phase === 'overrun') code = noRotate ? 'norotate' : 'overrun';
     else if (tail) code = 'tailstrike';
     else if (tofl !== null && tofl > R) code = 'late';
-    return { code, frames, lof, tofl, overrunBy: overrunAt === null ? 0 : x - R, grad, sp: { vr: vrot, v1: sp.v1, v2: sp.v2, vs: sp.vs, vlof }, def, ex, doom, time: t };
+    else if (stopped && lof === null && !tail) code = 'norotate';
+    return { code, frames, lof, tofl, overrunBy: overrunAt === null ? 0 : Math.max(0, x - R), grad, sp: { vr: vrot, v1: sp.v1, v2: sp.v2, vs: sp.vs, vlof }, def, ex, doom, initialDoom, climbFail, stopped, time: t };
   }
 
   g.TakeoffSim = { run, speeds, KT, cond, density };

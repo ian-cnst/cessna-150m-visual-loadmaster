@@ -18,7 +18,12 @@ const AIRCRAFT = {
     notes: { crew: 'Pilot seat', pax: 'Passenger seat', fwd: 'Baggage Area 1, placard 120 lbs', aft: 'Baggage Area 2, placard 40 lbs', fuel: '22.5 US gal usable' },
     blocks: BASE_BLOCKS,
     fwdEmpty: { bew: 1150, bewCg: 30 },
-    tests: { fwd: load(170, 0, 0, 0, 0), nominal: load(170, 170, 0, 0, 135), aft: load(120, 0, 0, 150, 30), over: load(200, 200, 80, 40, 135) },
+    tests: {
+      nominal: load(170, 170, 0, 0, 135),
+      fwd: load(240, 120, 0, 0, 0),
+      aft: load(120, 0, 0, 150, 30),
+      over: load(200, 200, 130, 50, 135)
+    },
     geo: {
       range: [-60, 245], tick: 20, noseGear: -10.8, wheel: 10, noseWheel: 8, tail: [219, 40], axis: 34,
       wing: { h: 87 },

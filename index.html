@@ -9,11 +9,13 @@
   <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <script>
-    /* Apply the saved theme (or the system preference) before first paint to avoid a flash. */
+    /* Default to light mode on all screens/devices unless the user explicitly saved a theme. */
     (function () {
-      var t = null;
-      try { t = localStorage.getItem('theme'); } catch (e) {}
-      if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      var t = 'light';
+      try {
+        var saved = localStorage.getItem('theme');
+        if (saved === 'dark' || saved === 'light') t = saved;
+      } catch (e) {}
       document.documentElement.dataset.theme = t;
     })();
   </script>
@@ -113,6 +115,12 @@
             <button type="button" data-cam="iso" class="active">3/4 View</button>
             <button type="button" data-cam="rear">3/4 Aft</button>
             <button type="button" data-cam="top">Top</button>
+          </div>
+          <div class="zoom3d" role="group" aria-label="3D camera zoom">
+            <span>Zoom</span>
+            <button type="button" data-zoom3d="-1" aria-label="Zoom out">&minus;</button>
+            <button type="button" data-zoom3d="1" aria-label="Zoom in">+</button>
+            <button type="button" data-zoom3d="fit">Fit</button>
           </div>
         </div>
       </div>

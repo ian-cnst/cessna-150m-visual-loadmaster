@@ -3,9 +3,18 @@ const $ = id => document.getElementById(id);
 const fmt = (n, d = 0) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const NAVY = '#0F2FA8', INK = '#0C1536', INK2 = '#46506F', LINE = '#B9C6F0', OK = '#127A3A', BAD = '#C4271C';
 const GROUND = 450;
+const IN_TO_M = 0.0254, LB_TO_KG = 0.45359237, GAL_TO_L = 3.785411784;
 const tag = (n, a = {}, inner = '') => `<${n} ${Object.entries(a).map(([k, v]) => `${k}="${v}"`).join(' ')}>${inner}</${n}>`;
 const text = (x, y, s, a = {}) => tag('text', Object.assign({ x, y, 'font-size': 11, fill: INK2, 'text-anchor': 'middle' }, a), s);
 const line = (x1, y1, x2, y2, a = {}) => tag('line', Object.assign({ x1, y1, x2, y2, stroke: INK2, 'stroke-width': 1 }, a));
+
+/* Unit helpers (internal state stays in lbs / in / lb·in). */
+const lenUnit = () => SimUI.isMetric() ? 'm' : 'in';
+const momUnit = () => SimUI.isMetric() ? 'kg·m' : 'lb·in';
+const outLen = inches => SimUI.isMetric() ? inches * IN_TO_M : inches;
+const outMom = lbIn => SimUI.isMetric() ? lbIn * LB_TO_KG * IN_TO_M : lbIn;
+const fmtLen = (inches, d) => `${fmt(outLen(inches), d !== undefined ? d : (SimUI.isMetric() ? 3 : 2))} ${lenUnit()}`;
+const fmtMom = (lbIn, d) => fmt(outMom(lbIn), d !== undefined ? d : (SimUI.isMetric() ? 1 : 0));
 
 /* Simple line icons (original, 24 x 24 grid). */
 const ICONS = {
@@ -69,8 +78,8 @@ const View = {
     out += text(X(0) - 6, 18, 'DATUM STA 0.0', { fill: INK, 'text-anchor': 'end', 'font-weight': 600 });
     out += line(X(g.range[0]), 505, X(g.range[1]), 505, { stroke: '#fff' });
     for (let v = Math.ceil(g.range[0] / g.tick) * g.tick; v <= g.range[1]; v += g.tick)
-      out += line(X(v), 500, X(v), 510, { stroke: '#fff' }) + text(X(v), 523, v, { class: 'num', fill: '#fff' });
-    out += text(700, 537, 'FUSELAGE STATION (in)', { fill: '#fff' });
+      out += line(X(v), 500, X(v), 510, { stroke: '#fff' }) + text(X(v), 523, SimUI.isMetric() ? fmt(v * IN_TO_M, 2) : v, { class: 'num', 'data-sta': v, fill: '#fff' });
+    out += text(700, 537, `FUSELAGE STATION (${lenUnit()})`, { id: 'staAxisLbl', fill: '#fff' });
 
     let air = drawAircraft(ac, X, Y, s);
     air += line(X(-36), ay, X(200), ay, { stroke: NAVY, 'stroke-dasharray': '10 3 2 3' });
@@ -81,7 +90,7 @@ const View = {
     ZONES.forEach(z => {
       const [x0, y0, x1, y1] = g.zones[z.id], x = X(x0), y = Y(y1), W = X(x1) - x, H = Y(y0) - y;
       zones += ZoneBox.svg({ cls: 'zone', attrs: { 'data-zone': z.id, tabindex: 0, role: 'button' }, x, y, w: W, h: H, icon: ICON_OF[z.id], label: g.labels[z.id],
-        arm: `ARM ${fmt(ac.arms[z.id], 1)} in`, wt: '', wtCls: 'num zw', compact: true, limit: ay - 6 });
+        arm: `ARM ${fmtLen(ac.arms[z.id], SimUI.isMetric() ? 3 : 1)}`, wt: '', wtCls: 'num zw', compact: true, limit: ay - 6 });
       if (z.id !== 'fuel') ticks += tag('circle', { cx: X(ac.arms[z.id]), cy: ay, r: 3, fill: NAVY, stroke: '#fff', 'pointer-events': 'none' });
     });
 
@@ -92,12 +101,12 @@ const View = {
 
     air += tag('g', { id: 'cgptr', 'pointer-events': 'none' },
       tag('path', { id: 'cgmark', d: `M0 ${ay + 3} l-7 12 h14 Z`, fill: OK, stroke: '#fff', 'stroke-width': 1.25 }) +
-      tag('rect', { id: 'cgbadge', x: -118, y: ay + 16, width: 236, height: 18, rx: 3, fill: '#fff', stroke: OK, 'stroke-width': 1.5 }) +
+      tag('rect', { id: 'cgbadge', x: -132, y: ay + 16, width: 264, height: 18, rx: 3, fill: '#fff', stroke: OK, 'stroke-width': 1.5 }) +
       text(0, ay + 28, '', { id: 'cgtext', class: 'num', 'font-size': 11, 'font-weight': 700, fill: OK }));
 
     out += tag('g', { id: 'airframe', style: `transform-box:view-box;transform-origin:${px}px ${GROUND}px` }, air);
     out += tag('path', { d: `M${px} ${GROUND + 4} l-12 19 h24 Z`, fill: NAVY, stroke: '#fff', 'stroke-width': 1.2 });
-    out += text(px, GROUND + 39, `MAIN GEAR PIVOT STA ${fmt(ac.gear, 1)}`, { fill: '#fff', 'font-weight': 600 });
+    out += text(px, GROUND + 39, `MAIN GEAR PIVOT STA ${fmtLen(ac.gear, SimUI.isMetric() ? 3 : 1)}`, { id: 'pivotLbl', fill: '#fff', 'font-weight': 600 });
     $('scene').innerHTML = out;
     if (typeof View3D !== 'undefined') View3D.init(ac);
   },
@@ -112,29 +121,49 @@ const View = {
   },
 
   buildPanels(ac) {
+    const word = SimUI.isMetric() ? 'kilograms' : 'pounds';
+    const dL = SimUI.isMetric() ? 3 : 1;
     $('activeName').textContent = `${ac.name} (${ac.type})`;
-    $('tray').innerHTML = ZoneBox.tray(ac.blocks.map(b => [b[0], b[1], SimUI.wu()]), { btn: 'data-block', box: 'data-bw' }, SimUI.wu(), b => 'weight in ' + (SimUI.isMetric() ? 'kilograms' : 'pounds'));
+    $('tray').innerHTML = ZoneBox.tray(ac.blocks.map(b => [b[0], b[1], SimUI.wu()]), { btn: 'data-block', box: 'data-bw' }, SimUI.wu(), () => 'weight in ' + word);
     View.blockLabels(ac);
-    const SMAX = Object.assign({ crew: 300, pax: 300, fwd: 200, aft: 200, fuel: ac.placard.fuel }, ac.sliderMax);
-    $('rows').innerHTML = ZONES.map(z => `<tr data-zone="${z.id}"><td><b class="zn">${icon(ICON_OF[z.id])}${z.name}</b><small>${ac.notes[z.id]}${z.id === 'fuel' ? '. <span id="gal"></span>' : ''}</small></td><td class="num">${fmt(ac.arms[z.id], 1)}</td>
-      <td><div class="wctl"><input type="range" min="0" max="${SMAX[z.id]}" step="1" value="0" data-slider="${z.id}" aria-label="${z.name} weight slider, pounds">
-      <input type="number" min="0" step="any" inputmode="decimal" data-input="${z.id}" aria-label="${z.name} weight in pounds"></div></td><td class="num" data-moment="${z.id}"></td></tr>`).join('');
+    const SMAX = Object.assign({
+      crew: 300,
+      pax: 300,
+      fwd: ac.placard ? ac.placard.fwd : 120,
+      aft: ac.placard ? ac.placard.aft : 40,
+      fuel: ac.placard ? ac.placard.fuel : 135
+    }, ac.sliderMax);
+    $('rows').innerHTML = ZONES.map(z => `<tr data-zone="${z.id}"><td><div class="manifest-zone">${icon(ICON_OF[z.id])}<span class="manifest-zone-copy"><b class="zn">${z.name}</b><small>${ac.notes[z.id]}${z.id === 'fuel' ? '. <span id="gal"></span>' : ''}</small></span></div></td><td class="num" data-arm="${z.id}">${fmt(outLen(ac.arms[z.id]), dL)}</td>
+      <td><div class="wctl"><input type="range" min="0" max="${SMAX[z.id]}" step="1" value="0" data-slider="${z.id}" aria-label="${z.name} weight slider, ${word}">
+      <input type="number" min="0" step="any" inputmode="decimal" data-input="${z.id}" aria-label="${z.name} weight in ${word}"></div></td><td class="num" data-moment="${z.id}"></td></tr>`).join('');
     const opts = ZONES.filter(z => z.id !== 'fuel').map(z => `<option value="${z.id}">${z.name}</option>`).join('');
     $('from').innerHTML = $('to').innerHTML = opts; $('to').value = 'aft'; $('from').value = 'fwd';
   },
 
   update(ac, loads) {
-    const r = Physics.compute(ac, loads), p = Physics.pitch(ac, r.cg, r.fwd), { X } = this.map(ac), g = ac.geo;
+    const r = Physics.compute(ac, loads), p = Physics.pitch(ac, r.cg, r.fwd), { X } = this.map(ac);
+    const metric = SimUI.isMetric();
+    const dL = metric ? 3 : 2, dArm = metric ? 3 : 1, lU = lenUnit(), mU = momUnit();
+    const g = ac.geo;
+
     $('airframe').style.transform = `rotate(${p.deg}deg)`;
     const squat = p.deg < 0 ? (X(ac.gear) - X(g.noseGear)) * Math.tan(p.deg * Math.PI / 180) : 0;
     $('nosegear').style.transform = `translateY(${squat}px)`;
 
+    // Keep SVG ruler ticks, axis label, and pivot caption synced with active unit
+    document.querySelectorAll('#scene [data-sta]').forEach(el => {
+      const v = +el.dataset.sta;
+      el.textContent = metric ? fmt(v * IN_TO_M, 2) : String(v);
+    });
+    if ($('staAxisLbl')) $('staAxisLbl').textContent = `FUSELAGE STATION (${lU})`;
+    if ($('pivotLbl')) $('pivotLbl').textContent = `MAIN GEAR PIVOT STA ${fmtLen(ac.gear, dArm)}`;
+
     const cgColor = r.cgState === 'ok' ? OK : BAD;
-    $('cgptr').style.transform = `translateX(${Math.max(122, Math.min(878, X(r.cg)))}px)`;
+    $('cgptr').style.transform = `translateX(${Math.max(136, Math.min(864, X(r.cg)))}px)`;
     $('cgmark').setAttribute('fill', cgColor);
     $('cgbadge').setAttribute('stroke', cgColor);
     $('cgtext').setAttribute('fill', cgColor);
-    $('cgtext').textContent = `CG ${fmt(r.cg, 2)} in \u00B7 limits ${fmt(r.fwd, 2)} to ${fmt(ac.aftLimit, 1)} in`;
+    $('cgtext').textContent = `CG ${fmtLen(r.cg, dL)} \u00B7 limits ${fmtLen(r.fwd, dL)} to ${fmtLen(ac.aftLimit, dL)}`;
 
     const fx = X(r.fwd);
     $('envbar').setAttribute('x1', fx); $('limFWD').setAttribute('x1', fx); $('limFWD').setAttribute('x2', fx);
@@ -157,52 +186,56 @@ const View = {
     const hyp = Math.abs(ac.bew - 1125) > 1e-9;
     if ($('analysisMode')) $('analysisMode').textContent = hyp ? 'Hypothetical BEW Shift (Test 4)' : '1977 Cessna 150M POH Standard';
     const frac = v => Math.abs(v - Math.round(v)) > 1e-6, anyFrac = r.items.some(i => frac(i.weight) || frac(i.moment));
-    const d = anyFrac ? 1 : 0, f = v => fmt(v, d), Wx = (lb, dm = 0, di = 0) => SimUI.Wl(lb, SimUI.isMetric() ? dm : di, SimUI.isMetric() ? di : dm);
+    const d = anyFrac ? 1 : 0, dM = metric ? 1 : d;
+    const Wx = (lb, dm = 0, di = 0) => SimUI.Wl(lb, metric ? dm : di, metric ? di : dm);
     const NAMES = { crew: 'Crew', pax: 'Passenger (PAX)', fwd: 'Forward Cargo', aft: 'Aft Cargo', fuel: 'Fuel' };
     const bewMoment = ac.bew * ac.bewCg;
     const cgBad = r.cgState !== 'ok', wBad = r.overweight;
+    const cgSub = (ac.lemac != null && ac.mac > 0)
+      ? ` &middot; ${fmt((r.cg - ac.lemac) / ac.mac * 100, 1)}% MAC`
+      : ` &middot; limits ${fmtLen(r.fwd, dL)}&ndash;${fmtLen(ac.aftLimit, dL)}`;
 
     if ($('stats')) {
       $('stats').innerHTML =
         `<div class="stat${wBad ? ' bad' : ''}"><span class="k">Total Weight</span><b>${Wx(r.weight, 0, d).n}<small>${SimUI.wu()}</small></b><span class="eq">MTOW ${Wx(ac.mtow).main} &middot; ${Wx(r.weight, 0, d).alt} total</span></div>` +
-        `<div class="stat"><span class="k">Total Moment</span><b>${f(r.moment)}<small>lb&middot;in</small></b><span class="eq">Sum of Weight &times; Arm</span></div>` +
-        `<div class="stat${cgBad ? ' bad' : ' ok'}"><span class="k">Center of Gravity</span><b>${fmt(r.cg, 2)}<small>in</small></b><span class="eq">${f(r.moment)} &divide; ${f(r.weight)} &middot; ${fmt(r.cg / 57.6 * 100, 1)}% MAC</span></div>` +
+        `<div class="stat"><span class="k">Total Moment</span><b>${fmtMom(r.moment, dM)}<small>${mU}</small></b><span class="eq">Sum of Weight &times; Arm</span></div>` +
+        `<div class="stat${cgBad ? ' bad' : ' ok'}"><span class="k">Center of Gravity</span><b>${fmt(outLen(r.cg), dL)}<small>${lU}</small></b><span class="eq">${fmtMom(r.moment, dM)} &divide; ${Wx(r.weight, 0, d).n}${cgSub}</span></div>` +
         `<div class="stat${wBad ? ' bad' : ''}"><span class="k">Useful Load Remaining</span><b>${Wx(r.available, 0, d).n}<small>${SimUI.wu()}</small></b><span class="eq">${Wx(ac.mtow).main} &minus; ${Wx(r.weight, 0, d).main} &middot; ${Wx(r.available, 0, d).alt}</span></div>`;
     }
 
-    const line1 = (label, w, arm, m, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th><td>${Wx(w, 1, d).n}<small class="alt">${Wx(w, 1, d).alt}</small></td><td>${fmt(arm, 2)}</td><td>${f(m)}</td></tr>`;
+    const line1 = (label, w, arm, m, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th><td>${Wx(w, 1, d).n}<small class="alt">${Wx(w, 1, d).alt}</small></td><td>${fmt(outLen(arm), dL)}</td><td>${fmtMom(m, dM)}</td></tr>`;
     const body = line1(hyp ? 'Basic Empty Wt (Hypothetical)' : 'Basic Empty Weight', ac.bew, ac.bewCg, bewMoment, 'bew') +
       r.items.map(i => line1(NAMES[i.id], i.weight, ac.arms[i.id], i.moment, i.weight > 0 ? 'active-row' : 'zero')).join('');
     $('telemetry').innerHTML =
       `<div class="wb-wrap"><table class="wb">
-        <thead><tr><th scope="col">Item</th><th scope="col">Weight<small>${SimUI.wu()}</small></th><th scope="col">Arm<small>in</small></th><th scope="col">Moment<small>lb&middot;in</small></th></tr></thead>
+        <thead><tr><th scope="col">Item</th><th scope="col">Weight<small>${SimUI.wu()}</small></th><th scope="col">Arm<small>${lU}</small></th><th scope="col">Moment<small>${mU}</small></th></tr></thead>
         <tbody>${body}</tbody>
-        <tfoot><tr class="${wBad ? 'bad' : ''}"><th scope="row">TOTAL</th><td>${Wx(r.weight, 1, d).n}<small class="alt">${Wx(r.weight, 1, d).alt}</small></td><td>${fmt(r.cg, 2)}</td><td>${f(r.moment)}</td></tr></tfoot>
-      </table></div>${hyp ? '<p class="note">Test 4 uses a hypothetical Basic Empty Weight (1,150 lbs @ 30.00 in), not Cessna 150M handbook data.</p>' : ''}`;
+        <tfoot><tr class="${wBad ? 'bad' : ''}"><th scope="row">TOTAL</th><td>${Wx(r.weight, 1, d).n}<small class="alt">${Wx(r.weight, 1, d).alt}</small></td><td>${fmt(outLen(r.cg), dL)}</td><td>${fmtMom(r.moment, dM)}</td></tr></tfoot>
+      </table></div>${hyp ? `<p class="note">Test 4 uses a hypothetical Basic Empty Weight (${Wx(1150).main} @ ${fmtLen(30, dL)}), not Cessna 150M handbook data.</p>` : ''}`;
 
     const badge = (cls, txt) => `<span class="chk-badge ${cls}">${txt}</span>`;
     const cgNote = r.cgState === 'ok'
       ? 'Within Normal Category envelope'
       : r.cgState === 'fwd'
-        ? `Forward of limit by ${fmt(r.fwd - r.cg, 2)} in`
-        : `Aft of limit by ${fmt(r.cg - ac.aftLimit, 2)} in`;
+        ? `Forward of limit by ${fmtLen(r.fwd - r.cg, dL)}`
+        : `Aft of limit by ${fmtLen(r.cg - ac.aftLimit, dL)}`;
     const placardSpecs = ac.placard
       ? `Area 1 &le; ${Wx(ac.placard.fwd).main}, Area 2 &le; ${Wx(ac.placard.aft).main}, Combined &le; ${Wx(ac.placard.combined).main}, Fuel &le; ${Wx(ac.placard.fuel).main}`
       : 'No station placard limits';
     const pCls = p.strike ? 'bad' : (r.cgState === 'fwd' || r.cgState === 'aft') ? 'warn' : 'ok';
     const pBadge = p.strike ? 'CRITICAL' : (r.cgState === 'fwd' || r.cgState === 'aft') ? 'CAUTION' : 'PASS';
     const pNote = p.strike
-      ? `Tail strike (CG &ge; gear sta ${fmt(ac.gear, 1)} in)`
+      ? `Tail strike (CG &ge; gear sta ${fmtLen(ac.gear, dArm)})`
       : r.cgState === 'aft'
         ? 'Tail-heavy pitch instability risk'
         : r.cgState === 'fwd'
           ? 'Nose gear overload risk'
-          : `Main gear pivot at sta ${fmt(ac.gear, 1)} in`;
+          : `Main gear pivot at sta ${fmtLen(ac.gear, dArm)}`;
 
     if ($('limits')) {
       $('limits').innerHTML =
         `<div class="chk ${wBad ? 'bad' : 'ok'}"><div class="chk-top"><span class="k">Max Take-Off Weight</span>${badge(wBad ? 'bad' : 'ok', wBad ? 'EXCEEDED' : 'PASS')}</div><b>${Wx(r.weight, 0, d).main} / ${Wx(ac.mtow).main}</b><span class="eq">${wBad ? `Over MTOW by ${Wx(r.weight - ac.mtow, 0, d).main} (${Wx(r.weight - ac.mtow, 0, d).alt})` : `${Wx(r.available, 0, d).main} (${Wx(r.available, 0, d).alt}) useful load remaining`}</span></div>` +
-        `<div class="chk ${cgBad ? 'bad' : 'ok'}"><div class="chk-top"><span class="k">CG Envelope Range</span>${badge(cgBad ? 'bad' : 'ok', cgBad ? 'EXCEEDED' : 'PASS')}</div><b>${fmt(r.fwd, 2)} &le; ${fmt(r.cg, 2)} &le; ${fmt(ac.aftLimit, 2)} in</b><span class="eq">${cgNote}</span></div>` +
+        `<div class="chk ${cgBad ? 'bad' : 'ok'}"><div class="chk-top"><span class="k">CG Envelope Range</span>${badge(cgBad ? 'bad' : 'ok', cgBad ? 'EXCEEDED' : 'PASS')}</div><b>${fmtLen(r.fwd, dL)} &le; ${fmtLen(r.cg, dL)} &le; ${fmtLen(ac.aftLimit, dL)}</b><span class="eq">${cgNote}</span></div>` +
         `<div class="chk ${over.length ? 'bad' : 'ok'}"><div class="chk-top"><span class="k">Station Placard Limits</span>${badge(over.length ? 'bad' : 'ok', over.length ? 'EXCEEDED' : 'PASS')}</div><b>${over.length ? `Exceeded: ${over.join(', ')}` : 'Within All Placards'}</b><span class="eq">${placardSpecs}</span></div>` +
         `<div class="chk ${pCls}"><div class="chk-top"><span class="k">Ground Pitch Attitude</span>${badge(pCls, pBadge)}</div><b>${p.deg >= 0 ? '+' : '&minus;'}${Math.abs(p.deg).toFixed(1)}&deg; (${att})</b><span class="eq">${pNote}</span></div>`;
     }
@@ -212,21 +245,29 @@ const View = {
       if (input !== document.activeElement) input.value = +SimUI.outLb(i.weight).toFixed(1);
       const sl = document.querySelector(`[data-slider="${i.id}"]`);
       sl.value = i.weight;
+      sl.setAttribute('aria-valuetext', Wx(i.weight).main);
       sl.style.setProperty('--pct', `${Math.min(100, i.weight / +sl.max * 100)}%`);
       sl.classList.toggle('past', i.weight > +sl.max);
-      document.querySelector(`[data-moment="${i.id}"]`).textContent = fmt(i.moment);
+      const armEl = document.querySelector(`[data-arm="${i.id}"]`);
+      if (armEl) armEl.textContent = fmt(outLen(ac.arms[i.id]), dArm);
+      document.querySelector(`[data-moment="${i.id}"]`).textContent = fmtMom(i.moment, dM);
       const z = document.querySelector(`.zone[data-zone="${i.id}"]`);
       z.classList.toggle('loaded', i.weight > 0);
       z.querySelector('.zw').textContent = SimUI.Wl(i.weight).main;
-      z.setAttribute('aria-label', `${i.id} zone, ${fmt(i.weight)} pounds`);
+      z.setAttribute('aria-label', `${NAMES[i.id]} zone, ${Wx(i.weight).main}`);
     });
-    $('totals').innerHTML = `<tr><td><b>Total (incl. BEW)</b><small>Includes ${Wx(ac.bew).main} Basic Empty Weight (empty aircraft)</small></td><td></td><td class="tot-wt"><span class="tot-lbl">Total Weight:</span> ${Wx(r.weight, 0, d).main} <small class="alt">${Wx(r.weight, 0, d).alt}</small></td><td class="num"><span class="tot-lbl">Total Moment:</span> ${fmt(r.moment)}</td></tr>`;
-    $('gal').textContent = `Now ${fmt(loads.fuel / 6, 1)} gal at 6 lbs/gal.`;
+    $('totals').innerHTML = `<tr><td><b>Total (incl. BEW)</b><small>Includes ${Wx(ac.bew).main} Basic Empty Weight (empty aircraft)</small></td><td></td><td class="tot-wt"><span class="tot-lbl">Total Weight:</span> ${Wx(r.weight, 0, d).main} <small class="alt">${Wx(r.weight, 0, d).alt}</small></td><td class="num"><span class="tot-lbl">Total Moment:</span> ${fmtMom(r.moment, dM)} ${mU}</td></tr>`;
+    const gal = loads.fuel / 6;
+    $('gal').textContent = metric
+      ? `Now ${fmt(gal * GAL_TO_L, 1)} L (${fmt(gal, 1)} US gal) at 0.72 kg/L.`
+      : `Now ${fmt(gal, 1)} gal at 6 lbs/gal.`;
     this.chart(ac, r);
     if (typeof View3D !== 'undefined') View3D.update(ac, loads);
   },
 
   chart(ac, r) {
+    const metric = SimUI.isMetric();
+    const tickDec = metric ? 2 : 0, limDec = metric ? 3 : 1, pillDec = metric ? 3 : 2;
     const top = Physics.fwdLimit(ac, ac.mtow), xStep = 2;
     const x0 = Math.floor(Math.min(ac.fwdLimit - 1.5, r.cg - 1) / xStep) * xStep;
     const x1 = Math.ceil(Math.max(ac.aftLimit + 1.5, r.cg + 1) / xStep) * xStep;
@@ -243,19 +284,19 @@ const View = {
     for (let cx = x0; cx <= x1 + 1e-6; cx += xStep) {
       const px = X(cx);
       if (cx > x0 && cx < x1) o += line(px, T, px, B, { stroke: '#DCE4FA', 'stroke-dasharray': '3 3' });
-      o += line(px, B, px, B + 5, { stroke: '#6F7FB5' }) + text(px, B + 19, fmt(cx, 0), { class: 'num', fill: INK2 });
+      o += line(px, B, px, B + 5, { stroke: '#6F7FB5' }) + text(px, B + 19, fmt(outLen(cx), tickDec), { class: 'num', fill: INK2 });
     }
     for (let wy = y0; wy <= y1 + 1e-6; wy += yStep) {
       const py = Y(wy);
       if (wy > y0 && wy < y1) o += line(L, py, R, py, { stroke: '#DCE4FA', 'stroke-dasharray': '3 3' });
-      o += line(L - 5, py, L, py, { stroke: '#6F7FB5' }) + text(L - 9, py + 4, fmt(wy), { class: 'num', 'text-anchor': 'end', fill: INK2 });
+      o += line(L - 5, py, L, py, { stroke: '#6F7FB5' }) + text(L - 9, py + 4, fmt(SimUI.outLb(wy), 0), { class: 'num', 'text-anchor': 'end', fill: INK2 });
     }
 
     const env = [[ac.fwdLimit, ac.bew], ...(ac.fwdPoints ? ac.fwdPoints.map(([w, c]) => [c, w]) : [[ac.fwdLimit, ac.mtow]]), [ac.aftLimit, ac.mtow], [ac.aftLimit, ac.bew]];
     o += tag('polygon', { points: env.map(q => `${X(q[0])},${Y(q[1])}`).join(' '), fill: '#DDF3E4', 'fill-opacity': .65, stroke: OK, 'stroke-width': 1.75 });
-    o += text((X(top) + X(ac.aftLimit)) / 2, Y(ac.mtow) - 8, `MTOW ${fmt(ac.mtow)} lbs`, { fill: OK, 'font-weight': 600 });
-    o += text(X(ac.fwdLimit) - 7, Y((ac.bew + (ac.fwdPoints ? ac.fwdPoints[0][0] : ac.mtow)) / 2) + 4, `FWD ${ac.fwdLimit}`, { fill: OK, 'text-anchor': 'end', 'font-weight': 600 });
-    o += text(X(ac.aftLimit) + 7, Y((ac.bew + ac.mtow) / 2) + 4, `AFT ${ac.aftLimit}`, { fill: OK, 'text-anchor': 'start', 'font-weight': 600 });
+    o += text((X(top) + X(ac.aftLimit)) / 2, Y(ac.mtow) - 8, `MTOW ${SimUI.Wl(ac.mtow).main}`, { fill: OK, 'font-weight': 600 });
+    o += text(X(ac.fwdLimit) - 7, Y((ac.bew + (ac.fwdPoints ? ac.fwdPoints[0][0] : ac.mtow)) / 2) + 4, `FWD ${fmtLen(ac.fwdLimit, limDec)}`, { fill: OK, 'text-anchor': 'end', 'font-weight': 600 });
+    o += text(X(ac.aftLimit) + 7, Y((ac.bew + ac.mtow) / 2) + 4, `AFT ${fmtLen(ac.aftLimit, limDec)}`, { fill: OK, 'text-anchor': 'start', 'font-weight': 600 });
 
     const c = r.overweight || r.cgState !== 'ok' ? BAD : OK, x = X(r.cg), y = Y(r.weight);
     o += line(L, y, R, y, { stroke: c, 'stroke-width': 1.25, 'stroke-dasharray': '4 3', 'stroke-opacity': .7 });
@@ -267,14 +308,14 @@ const View = {
     o += tag('circle', { cx: X(ac.bewCg), cy: Y(ac.bew), r: 4.5, fill: '#fff', stroke: NAVY, 'stroke-width': 2 });
     o += tag('circle', { cx: x, cy: y, r: 6.5, fill: c, stroke: '#fff', 'stroke-width': 2 });
 
-    const flip = x > R - 164;
-    const bx = Math.max(L + 8, Math.min(R - 156, flip ? x - 160 : x + 12));
+    const flip = x > R - 184;
+    const bx = Math.max(L + 8, Math.min(R - 176, flip ? x - 180 : x + 12));
     const by = Math.max(T + 8, Math.min(B - 30, y < T + 42 ? y + 12 : y - 28));
-    o += tag('rect', { x: bx, y: by, width: 148, height: 22, rx: 4, fill: '#fff', stroke: c, 'stroke-width': 1.25 });
-    o += text(bx + 74, by + 15, `${fmt(r.weight)} lbs · ${fmt(r.cg, 2)} in`, { class: 'num pill', fill: c, 'font-weight': 600 });
+    o += tag('rect', { x: bx, y: by, width: 168, height: 22, rx: 4, fill: '#fff', stroke: c, 'stroke-width': 1.25 });
+    o += text(bx + 84, by + 15, `${SimUI.Wl(r.weight).main} · ${fmtLen(r.cg, pillDec)}`, { class: 'num pill', fill: c, 'font-weight': 600 });
 
-    o += text((L + R) / 2, 416, 'CG POSITION (in aft of datum)', { fill: INK2, 'font-weight': 600 });
-    o += text(L, 16, 'TOTAL WEIGHT (lbs)', { 'text-anchor': 'start', fill: INK2, 'font-weight': 600 });
+    o += text((L + R) / 2, 416, `CG POSITION (${lenUnit()} aft of datum)`, { fill: INK2, 'font-weight': 600 });
+    o += text(L, 16, `TOTAL WEIGHT (${SimUI.wu()})`, { 'text-anchor': 'start', fill: INK2, 'font-weight': 600 });
     $('chart').innerHTML = o;
   }
 };

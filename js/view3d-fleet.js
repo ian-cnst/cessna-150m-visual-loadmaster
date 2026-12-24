@@ -393,10 +393,25 @@ const View3DFleet = (() => {
     document.addEventListener('pointerup', e => { const t = td; td = null; if (!t || !t.moved || $('fl-view3d').hidden || !over(e)) return; const id = hitZone(e.clientX, e.clientY); if (id && API()) API().add(t.k, id); tipFor(null); });
     document.addEventListener('pointercancel', () => { td = null; });
     $('fl3-orbit').addEventListener('input', ev => { yawDeg = +ev.target.value; syncOrbit(); updateCamera(); render(); });
-    document.querySelectorAll('#fl3-cams [data-cam]').forEach(b => b.addEventListener('click', () => { go(b.dataset.cam); document.querySelectorAll('#fl3-cams [data-cam]').forEach(x => x.classList.toggle('active', x === b)); }));
+    document.querySelectorAll('#fl3-cams [data-cam]').forEach(b => b.addEventListener('click', () => go(b.dataset.cam)));
+    document.querySelectorAll('#fl3-zoom [data-zoom3d]').forEach(b => b.addEventListener('click', () => {
+      if (b.dataset.zoom3d === 'fit') go('iso');
+      else zoomBy(Number(b.dataset.zoom3d));
+    }));
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => resize()).observe(st);
   }
-  function go(name) { const p = PRESETS[name]; if (!p || !ent) return; yawDeg = p.yaw; elevDeg = p.elev; dist = ent.L * p.d; syncOrbit(); updateCamera(); render(); }
+  function go(name) {
+    const p = PRESETS[name]; if (!p || !ent) return;
+    yawDeg = p.yaw; elevDeg = p.elev; dist = ent.L * p.d;
+    document.querySelectorAll('#fl3-cams [data-cam]').forEach(b => b.classList.toggle('active', b.dataset.cam === name));
+    syncOrbit(); updateCamera(); render();
+  }
+  function zoomBy(direction) {
+    if (!camera || !ent || !direction) return;
+    dist = clamp(dist * (direction > 0 ? 0.87 : 1 / 0.87), ent.L * 0.35, ent.L * 2.6);
+    updateCamera();
+    render();
+  }
 
   /* ---------------- init and live state ---------------- */
   function init(ac) {

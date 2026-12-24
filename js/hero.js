@@ -12,7 +12,7 @@
     `<defs>${grad('hskin', '#FFFFFF', '#C9D4F5')}${grad('hglass', '#5B6FA8', '#101A4A')}</defs>` +
     `<g class="trail" fill="none" stroke-linecap="round"><path d="M1000 140 C 1400 120 1800 190 2300 90" stroke-opacity=".18" stroke-width="3"/><path d="M1100 175 C 1500 150 1900 225 2400 130" stroke-opacity=".1" stroke-width="2"/><path d="M1700 330 C 2000 310 2300 350 2600 300" stroke-opacity=".12" stroke-width="2"/></g>` +
     `<rect x="0" y="${G + 6}" width="2400" height="200" class="rw"/>` +
-    `<rect x="0" y="${G + 6}" width="2400" height="3" fill="#E3B23C"/>` + dash +
+    dash +
     `<g class="fly" style="transform-origin:${px}px ${G}px"><g transform="translate(${2 * px} 0) scale(-1 1)">${plane}</g></g>`;
 })();
 

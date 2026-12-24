@@ -24,8 +24,8 @@
       presets: {
         typical: { pf: .85, pm: .85, pa: .85, cf: .6, ca: .5, cb: .4, fuel: .55 },
         over: { pf: 1, pm: 1, pa: 1, cf: .8, ca: .5, cb: .4, fuel: 1 },
-        aft: { pf: .3, pm: .6, pa: 1, cf: .2, ca: .8, cb: 1, fuel: .3 },
-        fwd: { pf: 1, pm: .9, pa: .5, cf: 1, ca: 0, cb: 0, fuel: .4 }
+        aft: { pf: 0, pm: .2, pa: 1, cf: 0, ca: 1, cb: 1, fuel: .2 },
+        fwd: { pf: 1, pm: .8, pa: 0, cf: 1, ca: 0, cb: 0, fuel: .55 }
       },
       sim: { S: 436.8, clmax: 2.2, cdg: 0.09, t0: 1026e3, tk: 0.706 }
     },
@@ -46,8 +46,8 @@
       presets: {
         typical: { pf: .85, pm: .85, pa: .85, cf: .6, ca: .5, cb: .4, fuel: .55 },
         over: { pf: 1, pm: 1, pa: 1, cf: .8, ca: .6, cb: .5, fuel: 1 },
-        aft: { pf: 0, pm: .2, pa: 1, cf: 0, ca: 1, cb: 1, fuel: .12 },
-        fwd: { pf: 1, pm: .5, pa: 0, cf: 1, ca: 0, cb: 0, fuel: .15 }
+        aft: { pf: 0, pm: .1, pa: 1, cf: 0, ca: 1, cb: 1, fuel: .12 },
+        fwd: { pf: 1, pm: .4, pa: 0, cf: 1, ca: 0, cb: 0, fuel: .5 }
       },
       sim: { S: 845, clmax: 2.2, cdg: 0.09, t0: 1244e3, tk: 0.813 }
     },
@@ -68,8 +68,8 @@
       presets: {
         typical: { pf: .85, pm: .85, pa: .85, cf: .6, ca: .5, cb: .4, fuel: .55 },
         over: { pf: 1, pm: 1, pa: 1, cf: 1, ca: 1, cb: 1, fuel: 1 },
-        aft: { pf: .4, pm: .8, pa: 1, cf: .3, ca: .6, cb: .8, fuel: .4 },
-        fwd: { pf: 1, pm: .9, pa: .6, cf: 1, ca: 0, cb: 0, fuel: .4 }
+        aft: { pf: 0, pm: .3, pa: 1, cf: 0, ca: 1, cb: 1, fuel: .25 },
+        fwd: { pf: 1, pm: .6, pa: 0, cf: 1, ca: 0, cb: 0, fuel: .55 }
       },
       sim: { S: 122.6, clmax: 2.3, cdg: 0.09, t0: 240e3, tk: 0.635 }
     },
@@ -89,8 +89,8 @@
       presets: {
         typical: { pf: .8, pm: .8, pa: .8, cf: .6, ca: .3, fuel: .4 },
         over: { pf: 1, pm: 1, pa: 1, cf: .8, ca: .3, fuel: 1 },
-        aft: { pf: .7, pm: 1, pa: 1, cf: .4, ca: .4, fuel: .4 },
-        fwd: { pf: 1, pm: 1, pa: .6, cf: 1, ca: .1, fuel: .6 }
+        aft: { pf: .1, pm: .5, pa: 1, cf: 0, ca: 1, fuel: .2 },
+        fwd: { pf: 1, pm: .7, pa: 0, cf: 1, ca: 0, fuel: .55 }
       },
       sim: { S: 61, clmax: 2.6, cdg: 0.09, power: 3690e3, eta: 0.78, tStat: 70e3, tk: 0.63 }
     }

@@ -19,13 +19,18 @@ const LoadSheet = (() => {
   let initialized = false;
   let stateGetter = null;
 
+  const num = (v, fallback = 0) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+
   const fmtNum = (n, d = 1) => {
-    const num = Number(n);
-    if (!Number.isFinite(num)) return '0';
+    const val = Number(n);
+    if (!Number.isFinite(val)) return '0';
     try {
-      if (typeof fmt === 'function' && d === 0) return fmt(num);
+      if (typeof fmt === 'function' && d === 0) return fmt(val);
     } catch (_) {}
-    return num.toLocaleString(undefined, {
+    return val.toLocaleString(undefined, {
       minimumFractionDigits: d,
       maximumFractionDigits: d
     });
@@ -43,11 +48,24 @@ const LoadSheet = (() => {
     return String(raw).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   }
 
-  function isFleetAircraft(ac) {
-    return Boolean(ac && Array.isArray(ac.zones) && typeof ac.oew === 'number');
+  function normalizeZones(zones) {
+    if (Array.isArray(zones)) return zones;
+    if (zones && typeof zones === 'object') {
+      return Object.entries(zones).map(([id, z]) => ({ id, ...(z || {}) }));
+    }
+    return [];
   }
 
-function injectStyles() {
+  function isFleetMode(ac, meta = {}) {
+    if (meta && meta.mode === 'fleet') return true;
+    if (!ac) return false;
+    if (ac.mode === 'fleet' || ac.category === 'fleet') return true;
+    const oew = Number(ac.oew);
+    const hasZones = Array.isArray(ac.zones) || (ac.zones && typeof ac.zones === 'object');
+    return Number.isFinite(oew) && hasZones;
+  }
+
+  function injectStyles() {
     if (document.getElementById('loadSheetStyle')) return;
     const style = document.createElement('style');
     style.id = 'loadSheetStyle';
@@ -364,6 +382,11 @@ function injectStyles() {
     });
   }
 
+  function isFleetVisible() {
+    const fl = document.getElementById('fleet');
+    return Boolean(fl && !fl.hidden);
+  }
+
   function init({ getState } = {}) {
     injectStyles();
     injectModal();
@@ -380,80 +403,128 @@ function injectStyles() {
       const snapshot = typeof stateGetter === 'function' ? stateGetter() : null;
       if (snapshot && snapshot.ac && snapshot.loads) {
         open(snapshot.ac, snapshot.loads, snapshot.meta || {});
+      } else if (isFleetVisible()) {
+        openErrorState(
+          'Fleet state unavailable',
+          'Could not read the active airliner state from the Fleet module. No Cessna 150M fallback was used.'
+        );
       } else if (typeof AIRCRAFT !== 'undefined' && typeof load === 'function') {
         open(AIRCRAFT.c150, load(0, 0, 0, 0, 0));
+      } else {
+        openErrorState('Aircraft data unavailable', 'No aircraft definition is loaded.');
       }
     });
   }
 
-  function buildFleetSnapshot(ac, loads, meta = {}) {
-    const rwyLen = meta.rwyLen || 3698;
+  function openErrorState(title, message) {
+    injectStyles();
+    injectModal();
+    lastState = null;
+    lastTimestamp = new Date().toLocaleString();
+
+    document.getElementById('lsKicker').textContent = 'LOAD SHEET ERROR';
+    document.getElementById('lsMeta').textContent = `${title} | Generated: ${lastTimestamp}`;
+
+    const stamp = document.getElementById('lsStamp');
+    stamp.textContent = 'ERROR — NO DATA';
+    stamp.className = 'ls-stamp ls-fail';
+
+    document.getElementById('lsSummary').innerHTML = '';
+    document.getElementById('lsRows').innerHTML = '';
+    document.getElementById('lsFoot').innerHTML = '';
+    document.getElementById('lsCalcSteps').innerHTML = '';
+    document.getElementById('lsNotes').textContent = message;
+
+    const modal = document.getElementById('loadSheetModal');
+    if (modal) modal.hidden = false;
+  }
+
+  function buildFleetSnapshot(ac, loads = {}, meta = {}) {
+    const oew = num(ac.oew);
+    const oewArm = num(ac.oewArm);
+    const mtow = num(ac.mtow);
+    const mzfw = num(ac.mzfw);
+    const lemac = num(ac.lemac);
+    const mac = num(ac.mac);
+    const zones = normalizeZones(ac.zones);
+
+    const rwyLen = num(meta.rwyLen, 3698);
     const rwyId = meta.rwyId || '06/24';
     const ev = (typeof Fleet !== 'undefined' && typeof Fleet.evaluate === 'function')
       ? Fleet.evaluate(ac, loads, rwyLen)
       : null;
 
+    const oewMoment = oew * oewArm;
     const rows = [
       {
         name: 'Operating Empty Weight (OEW)',
-        weight: ac.oew,
-        arm: ac.oewArm,
-        moment: ac.oew * ac.oewArm,
-        calcText: `${fmtNum(ac.oew, 0)} * ${fmtNum(ac.oewArm, 2)} = ${fmtNum(ac.oew * ac.oewArm, 0)}`
+        weight: oew,
+        arm: oewArm,
+        moment: oewMoment,
+        calcText: `${fmtNum(oew, 0)} * ${fmtNum(oewArm, 2)} = ${fmtNum(oewMoment, 0)}`
       }
     ];
 
     const zoneRows = ev && Array.isArray(ev.rows) ? ev.rows : [];
+    const paxMass = (typeof Fleet !== 'undefined' && num(Fleet.PAX_KG, 84)) || 84;
+    const fuelDensity = (typeof Fleet !== 'undefined' && num(Fleet.FUEL_KG_PER_L, 0.785)) || 0.785;
+
     let payloadWeight = 0;
     let payloadMoment = 0;
+    let fuelKg = 0;
 
-    for (const z of ac.zones) {
+    for (const z of zones) {
       const er = zoneRows.find(q => q.id === z.id);
-      const raw = loads[z.id] || 0;
-      const kg = er ? er.kg : (z.kind === 'pax' ? raw * (Fleet.PAX_KG || 84) : raw);
-      const mom = er ? er.mom : kg * z.arm;
+      const raw = num(loads[z.id], 0);
+      const kg = er ? num(er.kg) : (z.kind === 'pax' ? raw * paxMass : raw);
+      const arm = num(z.arm);
+      const mom = er ? num(er.mom) : kg * arm;
+      if (z.id === 'fuel' || z.kind === 'fuel') fuelKg += kg;
       payloadWeight += kg;
       payloadMoment += mom;
       rows.push({
-        name: z.name + (z.kind === 'pax' ? ` (${fmtNum(raw, 0)} pax)` : ''),
+        name: (z.name || ZONE_NAMES[z.id] || z.id) + (z.kind === 'pax' ? ` (${fmtNum(raw, 0)} pax)` : ''),
         weight: kg,
-        arm: z.arm,
+        arm,
         moment: mom,
-        calcText: `${fmtNum(kg, 0)} * ${fmtNum(z.arm, 2)} = ${fmtNum(mom, 0)}`
+        calcText: `${fmtNum(kg, 0)} * ${fmtNum(arm, 2)} = ${fmtNum(mom, 0)}`
       });
     }
 
-    const tow = ev ? ev.tow : ac.oew + payloadWeight;
-    const zfw = ev ? ev.zfw : tow - (loads.fuel || 0);
-    const totalMom = ev ? ev.mom : ac.oew * ac.oewArm + payloadMoment;
-    const cgPct = ev ? ev.cg : 0;
-    const fwdPct = ev ? ev.fwd : ac.fwd[0];
-    const aftPct = ev ? ev.aft : ac.aft;
-    const cgArm = ev ? ev.cgArm : (tow ? totalMom / tow : 0);
-    const overZones = ev ? ev.over : [];
-    const wOver = ev ? ev.wOver : tow > ac.mtow;
-    const zOver = ev ? ev.zOver : zfw > ac.mzfw;
-    const cgOut = ev ? ev.cgOut : false;
-    const tailSit = ev ? ev.tailSit : false;
+    if (!fuelKg && num(loads.fuel, 0) > 0) {
+      fuelKg = num(loads.fuel, 0);
+    }
+
+    const tow = ev ? num(ev.tow, oew + payloadWeight) : oew + payloadWeight;
+    const zfw = ev ? num(ev.zfw, tow - fuelKg) : tow - fuelKg;
+    const totalMom = ev ? num(ev.mom, oewMoment + payloadMoment) : oewMoment + payloadMoment;
+    const cgPct = ev ? num(ev.cg, 0) : 0;
+    const fwdPct = ev ? num(ev.fwd, Array.isArray(ac.fwd) ? ac.fwd[0] : ac.fwd) : 0;
+    const aftPct = ev ? num(ev.aft, ac.aft) : 0;
+    const cgArm = ev ? num(ev.cgArm, tow ? totalMom / tow : 0) : (tow ? totalMom / tow : 0);
+    const overZones = ev && Array.isArray(ev.over) ? ev.over : [];
+    const wOver = ev ? Boolean(ev.wOver) : (mtow > 0 && tow > mtow);
+    const zOver = ev ? Boolean(ev.zOver) : (mzfw > 0 && zfw > mzfw);
+    const cgOut = ev ? Boolean(ev.cgOut) : false;
+    const tailSit = ev ? Boolean(ev.tailSit) : false;
     const sim = ev && ev.sim ? ev.sim : null;
 
     const isPass = !wOver && !zOver && !cgOut && !tailSit && overZones.length === 0 && (!sim || sim.code === 'ok');
-    const isWarn = isPass && (ev && ev.cgNear || (sim && sim.tofl / rwyLen >= 0.85));
+    const isWarn = isPass && Boolean((ev && ev.cgNear) || (sim && rwyLen > 0 && sim.tofl / rwyLen >= 0.85));
 
     const reasons = [];
-    if (wOver) reasons.push(`Over MTOW by ${fmtNum(tow - ac.mtow, 0)} kg`);
-    if (zOver) reasons.push(`Over MZFW by ${fmtNum(zfw - ac.mzfw, 0)} kg`);
+    if (wOver) reasons.push(`Over MTOW by ${fmtNum(tow - mtow, 0)} kg`);
+    if (zOver) reasons.push(`Over MZFW by ${fmtNum(zfw - mzfw, 0)} kg`);
     if (tailSit) reasons.push('CG behind main gear (tail sit)');
     else if (cgOut) reasons.push(`CG ${fmtNum(cgPct, 1)}% MAC outside ${fmtNum(fwdPct, 1)}–${fmtNum(aftPct, 1)}%`);
     if (overZones.length) reasons.push(`Zone limits exceeded: ${overZones.join(', ')}`);
-    if (sim && sim.code !== 'ok') reasons.push(`Takeoff: ${sim.code.toUpperCase()}`);
+    if (sim && sim.code !== 'ok') reasons.push(`Takeoff: ${String(sim.code).toUpperCase()}`);
 
     const statusMessage = isPass
-      ? `Within MTOW (${fmtNum(ac.mtow - tow, 0)} kg margin), MZFW (${fmtNum(ac.mzfw - zfw, 0)} kg margin), and CG limits.`
+      ? `Within MTOW (${fmtNum(mtow - tow, 0)} kg margin), MZFW (${fmtNum(mzfw - zfw, 0)} kg margin), and CG limits.`
       : reasons.join(' | ');
 
-    const fuelKg = loads.fuel || 0;
-    const fuelL = fuelKg / 0.785;
+    const fuelL = fuelDensity > 0 ? fuelKg / fuelDensity : 0;
 
     const steps = [
       {
@@ -463,12 +534,12 @@ function injectStyles() {
       },
       {
         label: 'Zero-Fuel Weight (ZFW)',
-        expr: `OEW (${fmtNum(ac.oew, 0)}) + Payload excl. Fuel vs. MZFW ${fmtNum(ac.mzfw, 0)} kg`,
+        expr: `OEW (${fmtNum(oew, 0)}) + Payload excl. Fuel vs. MZFW ${fmtNum(mzfw, 0)} kg`,
         result: `${fmtNum(zfw, 0)} kg (${zOver ? 'EXCEEDED' : 'OK'})`
       },
       {
         label: 'Take-Off Weight (TOW)',
-        expr: `ZFW (${fmtNum(zfw, 0)}) + Fuel (${fmtNum(fuelKg, 0)}) vs. MTOW ${fmtNum(ac.mtow, 0)} kg`,
+        expr: `ZFW (${fmtNum(zfw, 0)}) + Fuel (${fmtNum(fuelKg, 0)}) vs. MTOW ${fmtNum(mtow, 0)} kg`,
         result: `${fmtNum(tow, 0)} kg (${wOver ? 'EXCEEDED' : 'OK'})`
       },
       {
@@ -478,7 +549,7 @@ function injectStyles() {
       },
       {
         label: 'CG Arm & % MAC',
-        expr: `CG Arm = ${fmtNum(cgArm, 2)} m; LEMAC ${fmtNum(ac.lemac, 2)} m, MAC ${fmtNum(ac.mac, 2)} m`,
+        expr: `CG Arm = ${fmtNum(cgArm, 2)} m; LEMAC ${fmtNum(lemac, 2)} m, MAC ${fmtNum(mac, 2)} m`,
         result: `${fmtNum(cgPct, 1)}% MAC`
       },
       {
@@ -488,13 +559,13 @@ function injectStyles() {
       },
       {
         label: 'Fuel Volume',
-        expr: `${fmtNum(fuelKg, 0)} kg / 0.785 kg/L`,
+        expr: `${fmtNum(fuelKg, 0)} kg / ${fuelDensity} kg/L`,
         result: `${fmtNum(fuelL, 0)} L`
       },
       {
         label: `Takeoff Run (${rwyId})`,
-        expr: sim ? `TOFL ${fmtNum(sim.tofl, 0)} m of ${fmtNum(rwyLen, 0)} m (VR ${Math.round((sim.sp?.vr || 0) * 1.94384)} kt)` : `Runway ${fmtNum(rwyLen, 0)} m`,
-        result: sim ? sim.code.toUpperCase() : 'READY'
+        expr: sim ? `TOFL ${fmtNum(sim.tofl, 0)} m of ${fmtNum(rwyLen, 0)} m (VR ${Math.round(num(sim.sp && sim.sp.vr) * 1.94384)} kt)` : `Runway ${fmtNum(rwyLen, 0)} m`,
+        result: sim && sim.code ? String(sim.code).toUpperCase() : 'READY'
       }
     ];
 
@@ -503,10 +574,12 @@ function injectStyles() {
       ac,
       loads: { ...loads },
       units: { w: 'kg', a: 'm', m: 'kg·m' },
+      weightDec: 0,
+      momentDec: 0,
       kicker: 'FLEET DISPATCH & MASS / BALANCE RECORD',
       datumLabel: 'Datum: STA 0.0 (Nose)',
       totalWeight: tow,
-      mtow: ac.mtow,
+      mtow,
       cgDisplay: `${fmtNum(cgPct, 1)}% MAC`,
       envelopeDisplay: `${fmtNum(fwdPct, 1)} – ${fmtNum(aftPct, 1)}% MAC`,
       totalMoment: totalMom,
@@ -519,34 +592,43 @@ function injectStyles() {
       rows,
       steps,
       csvSummary: [
-        ['Max Take-Off Weight (kg)', ac.mtow.toFixed(1), 'EASA / Model Limit'],
-        ['Max Zero-Fuel Weight (kg)', ac.mzfw.toFixed(1), 'EASA / Model Limit'],
+        ['Max Take-Off Weight (kg)', mtow.toFixed(1), 'EASA / Model Limit'],
+        ['Max Zero-Fuel Weight (kg)', mzfw.toFixed(1), 'EASA / Model Limit'],
         ['Zero-Fuel Weight (kg)', zfw.toFixed(1), zOver ? 'EXCEEDED' : 'OK'],
         ['CG (% MAC)', cgPct.toFixed(2), `${fwdPct.toFixed(2)} to ${aftPct.toFixed(2)}`],
         ['CG Arm (m)', cgArm.toFixed(2), 'Moment / TOW'],
-        ['Fuel Volume (L)', fuelL.toFixed(1), `${fuelKg.toFixed(1)} kg / 0.785`],
+        ['Fuel Volume (L)', fuelL.toFixed(1), `${fuelKg.toFixed(1)} kg / ${fuelDensity}`],
         ['Status', isPass ? 'PASS' : 'EXCEEDED', statusMessage]
       ]
     };
   }
 
-  function buildCessnaSnapshot(ac, loads) {
+  function buildCessnaSnapshot(ac, loads = {}) {
+    if (typeof Physics === 'undefined' || typeof Physics.compute !== 'function') {
+      throw new Error('Physics module is unavailable for Cessna load sheet.');
+    }
+
     const r = Physics.compute(ac, loads);
     const p = Physics.pitch(ac, r.cg, r.fwd);
     const overPlacards = Physics.placards(ac, loads);
     const isWithinLimits = !r.overweight && r.cgState === 'ok' && overPlacards.length === 0;
 
-    const payloadWeight = r.items.reduce((sum, item) => sum + item.weight, 0);
-    const payloadMoment = r.items.reduce((sum, item) => sum + item.moment, 0);
-    const bewMoment = ac.bew * ac.bewCg;
-    const fuelGal = (loads.fuel || 0) / 6;
+    const bew = num(ac.bew);
+    const bewCg = num(ac.bewCg);
+    const mtow = num(ac.mtow);
+    const aftLimit = num(ac.aftLimit);
+    const payloadWeight = r.items.reduce((sum, item) => sum + num(item.weight), 0);
+    const payloadMoment = r.items.reduce((sum, item) => sum + num(item.moment), 0);
+    const bewMoment = bew * bewCg;
+    const fuelLbs = num(loads.fuel, 0);
+    const fuelGal = fuelLbs / 6;
 
-    const weightDelta = ac.mtow - r.weight;
+    const weightDelta = mtow - r.weight;
     const fwdMargin = r.cg - r.fwd;
-    const aftMargin = ac.aftLimit - r.cg;
+    const aftMargin = aftLimit - r.cg;
 
     const reasons = [];
-    if (r.overweight) reasons.push(`Over MTOW by ${fmtNum(r.weight - ac.mtow, 1)} lbs`);
+    if (r.overweight) reasons.push(`Over MTOW by ${fmtNum(r.weight - mtow, 1)} lbs`);
     if (r.cgState === 'fwd') reasons.push(`Forward of CG limit by ${fmtNum(Math.abs(fwdMargin), 2)} in`);
     if (r.cgState === 'aft') reasons.push(`Aft of CG limit by ${fmtNum(Math.abs(aftMargin), 2)} in`);
     if (overPlacards.length) reasons.push(`Placard exceeded: ${overPlacards.join(', ')}`);
@@ -557,35 +639,35 @@ function injectStyles() {
 
     const rows = [
       {
-        name: Math.abs(ac.bew - 1125) > 1e-9 ? 'Basic Empty Weight (Hypothetical)' : 'Basic Empty Weight (BEW)',
-        weight: ac.bew,
-        arm: ac.bewCg,
+        name: Math.abs(bew - 1125) > 1e-9 ? 'Basic Empty Weight (Hypothetical)' : 'Basic Empty Weight (BEW)',
+        weight: bew,
+        arm: bewCg,
         moment: bewMoment,
-        calcText: `${fmtNum(ac.bew, 1)} * ${fmtNum(ac.bewCg, 2)} = ${fmtNum(bewMoment, 1)}`
+        calcText: `${fmtNum(bew, 1)} * ${fmtNum(bewCg, 2)} = ${fmtNum(bewMoment, 1)}`
       },
       ...r.items.map(item => ({
         name: ZONE_NAMES[item.id] || item.id,
-        weight: item.weight,
-        arm: ac.arms[item.id],
-        moment: item.moment,
-        calcText: `${fmtNum(item.weight, 1)} * ${fmtNum(ac.arms[item.id], 2)} = ${fmtNum(item.moment, 1)}`
+        weight: num(item.weight),
+        arm: num(ac.arms && ac.arms[item.id]),
+        moment: num(item.moment),
+        calcText: `${fmtNum(item.weight, 1)} * ${fmtNum(ac.arms && ac.arms[item.id], 2)} = ${fmtNum(item.moment, 1)}`
       }))
     ];
 
     const steps = [
       {
         label: 'Payload Weight',
-        expr: r.items.map(i => `${fmtNum(i.weight, 1)} (${ZONE_NAMES[i.id] || i.id})`).join(' + '),
+        expr: r.items.map(i => `${fmtNum(i.weight, 1)} (${ZONE_NAMES[i.id] || i.id})`).join(' + ') || '0.0',
         result: `${fmtNum(payloadWeight, 1)} lbs`
       },
       {
         label: 'Total Takeoff Weight',
-        expr: `BEW (${fmtNum(ac.bew, 1)} lbs) + Payload (${fmtNum(payloadWeight, 1)} lbs) vs. MTOW ${fmtNum(ac.mtow, 1)} lbs`,
-        result: `${fmtNum(r.weight, 1)} lbs (${r.overweight ? `Over by ${fmtNum(r.weight - ac.mtow, 1)}` : `${fmtNum(weightDelta, 1)} left`})`
+        expr: `BEW (${fmtNum(bew, 1)} lbs) + Payload (${fmtNum(payloadWeight, 1)} lbs) vs. MTOW ${fmtNum(mtow, 1)} lbs`,
+        result: `${fmtNum(r.weight, 1)} lbs (${r.overweight ? `Over by ${fmtNum(r.weight - mtow, 1)}` : `${fmtNum(weightDelta, 1)} left`})`
       },
       {
         label: 'BEW & Payload Moments',
-        expr: `BEW: ${fmtNum(ac.bew, 1)} * ${fmtNum(ac.bewCg, 2)} = ${fmtNum(bewMoment, 1)} lb-in; Payload = ${fmtNum(payloadMoment, 1)} lb-in`,
+        expr: `BEW: ${fmtNum(bew, 1)} * ${fmtNum(bewCg, 2)} = ${fmtNum(bewMoment, 1)} lb-in; Payload = ${fmtNum(payloadMoment, 1)} lb-in`,
         result: `${fmtNum(bewMoment, 1)} / ${fmtNum(payloadMoment, 1)} lb-in`
       },
       {
@@ -600,17 +682,17 @@ function injectStyles() {
       },
       {
         label: 'CG Envelope @ Weight',
-        expr: `FWD ${fmtNum(r.fwd, 2)} in to AFT ${fmtNum(ac.aftLimit, 2)} in (Margins: ${fwdMargin >= 0 ? '+' : ''}${fmtNum(fwdMargin, 2)} / ${aftMargin >= 0 ? '+' : ''}${fmtNum(aftMargin, 2)} in)`,
+        expr: `FWD ${fmtNum(r.fwd, 2)} in to AFT ${fmtNum(aftLimit, 2)} in (Margins: ${fwdMargin >= 0 ? '+' : ''}${fmtNum(fwdMargin, 2)} / ${aftMargin >= 0 ? '+' : ''}${fmtNum(aftMargin, 2)} in)`,
         result: r.cgState === 'ok' ? 'IN ENVELOPE' : 'OUT OF LIMITS'
       },
       {
         label: 'Fuel Equivalent',
-        expr: `${fmtNum(loads.fuel || 0, 1)} lbs / 6 lbs/gal`,
+        expr: `${fmtNum(fuelLbs, 1)} lbs / 6 lbs/gal`,
         result: `${fmtNum(fuelGal, 1)} US gal`
       },
       {
         label: 'Placard & Ground Pitch',
-        expr: `${overPlacards.length ? `Placard exceedance: ${overPlacards.join(', ')}` : 'All station placards within limits'} | Pitch ${p.deg >= 0 ? '+' : ''}${p.deg.toFixed(1)} deg`,
+        expr: `${overPlacards.length ? `Placard exceedance: ${overPlacards.join(', ')}` : 'All station placards within limits'} | Pitch ${p.deg >= 0 ? '+' : ''}${num(p.deg).toFixed(1)} deg`,
         result: p.strike ? 'TAIL STRIKE' : isWithinLimits ? 'NOMINAL' : 'CHECK LIMITS'
       }
     ];
@@ -620,12 +702,14 @@ function injectStyles() {
       ac,
       loads: { ...loads },
       units: { w: 'lbs', a: 'in', m: 'lb-in' },
+      weightDec: 1,
+      momentDec: 1,
       kicker: 'DISPATCH & MASS / BALANCE RECORD — AMT 7A-07',
       datumLabel: 'Datum: STA 0.0 (Fwd Face of Firewall)',
       totalWeight: r.weight,
-      mtow: ac.mtow,
+      mtow,
       cgDisplay: `${fmtNum(r.cg, 2)} in`,
-      envelopeDisplay: `${fmtNum(r.fwd, 2)} – ${fmtNum(ac.aftLimit, 2)} in`,
+      envelopeDisplay: `${fmtNum(r.fwd, 2)} – ${fmtNum(aftLimit, 2)} in`,
       totalMoment: r.moment,
       footArmLabel: `CG ${fmtNum(r.cg, 2)} in`,
       footCalc: `${fmtNum(r.moment, 1)} / ${fmtNum(r.weight, 1)} = ${fmtNum(r.cg, 2)} in`,
@@ -636,34 +720,40 @@ function injectStyles() {
       rows,
       steps,
       csvSummary: [
-        ['Max Gross Weight (MTOW)', ac.mtow.toFixed(1), 'POH Limit'],
-        ['Useful Load Remaining / Overrun', weightDelta.toFixed(1), `${ac.mtow.toFixed(1)} - ${r.weight.toFixed(1)}`],
-        ['Forward CG Limit @ Weight', r.fwd.toFixed(2), 'Interpolated FWD Envelope'],
-        ['Aft CG Limit', ac.aftLimit.toFixed(2), 'POH Aft Limit'],
-        ['FWD CG Margin (in)', fwdMargin.toFixed(2), `${r.cg.toFixed(2)} - ${r.fwd.toFixed(2)}`],
-        ['AFT CG Margin (in)', aftMargin.toFixed(2), `${ac.aftLimit.toFixed(2)} - ${r.cg.toFixed(2)}`],
-        ['Fuel Volume (US gal)', fuelGal.toFixed(1), `${(loads.fuel || 0).toFixed(1)} lbs / 6 lbs/gal`],
+        ['Max Gross Weight (MTOW)', mtow.toFixed(1), 'POH Limit'],
+        ['Useful Load Remaining / Overrun', weightDelta.toFixed(1), `${mtow.toFixed(1)} - ${num(r.weight).toFixed(1)}`],
+        ['Forward CG Limit @ Weight', num(r.fwd).toFixed(2), 'Interpolated FWD Envelope'],
+        ['Aft CG Limit', aftLimit.toFixed(2), 'POH Aft Limit'],
+        ['FWD CG Margin (in)', fwdMargin.toFixed(2), `${num(r.cg).toFixed(2)} - ${num(r.fwd).toFixed(2)}`],
+        ['AFT CG Margin (in)', aftMargin.toFixed(2), `${aftLimit.toFixed(2)} - ${num(r.cg).toFixed(2)}`],
+        ['Fuel Volume (US gal)', fuelGal.toFixed(1), `${fuelLbs.toFixed(1)} lbs / 6 lbs/gal`],
         ['Envelope Status', isWithinLimits ? 'PASS' : 'EXCEEDED', statusMessage]
       ]
     };
   }
 
-  function open(ac, loads, meta = {}) {
+  function open(ac, loads = {}, meta = {}) {
     injectStyles();
     injectModal();
     try {
-      lastState = isFleetAircraft(ac)
+      if (!ac) {
+        openErrorState('Missing aircraft', 'No aircraft snapshot was passed to LoadSheet.open().');
+        return;
+      }
+
+      const useFleet = isFleetMode(ac, meta);
+      lastState = useFleet
         ? buildFleetSnapshot(ac, loads, meta)
         : buildCessnaSnapshot(ac, loads);
       lastTimestamp = new Date().toLocaleString();
 
       const s = lastState;
-      const wDec = s.mode === 'fleet' ? 0 : 1;
-      const mDec = s.mode === 'fleet' ? 0 : 1;
+      const wDec = s.weightDec;
+      const mDec = s.momentDec;
 
       document.getElementById('lsKicker').textContent = s.kicker;
       document.getElementById('lsMeta').textContent =
-        `${s.ac.name}${s.ac.airline ? ` (${s.ac.airline})` : s.ac.type ? ` (${s.ac.type})` : ''} | ${s.datumLabel} | Generated: ${lastTimestamp}`;
+        `${s.ac.name || 'Aircraft'}${s.ac.airline ? ` (${s.ac.airline})` : s.ac.type ? ` (${s.ac.type})` : ''} | ${s.datumLabel} | Generated: ${lastTimestamp}`;
 
       document.getElementById('lsColW').textContent = `Weight (${s.units.w})`;
       document.getElementById('lsColA').textContent = `Arm (${s.units.a})`;
@@ -694,7 +784,7 @@ function injectStyles() {
         <tr>
           <td>TOTAL</td>
           <td class="num">${fmtNum(s.totalWeight, wDec)} ${s.units.w}</td>
-          <td class="num">${s.footArmLabel}</td>
+          <td class="num">${escapeHtml(s.footArmLabel)}</td>
           <td class="num">${fmtNum(s.totalMoment, mDec)}</td>
           <td class="num formula-col">${escapeHtml(s.footCalc)}</td>
         </tr>
@@ -712,6 +802,11 @@ function injectStyles() {
         `Status Note: ${s.statusMessage}${s.mode === 'fleet' ? ' | Training estimate; not certified dispatch data.' : ' | Retain load sheet record per AMT 7A-07 practice.'}`;
     } catch (err) {
       console.error('LoadSheet render error:', err);
+      openErrorState(
+        (ac && ac.name) || 'Load Sheet Render Error',
+        `Unable to build receipt accurately: ${err && err.message ? err.message : String(err)}`
+      );
+      return;
     }
 
     const modal = document.getElementById('loadSheetModal');
@@ -746,10 +841,12 @@ function injectStyles() {
     const s = lastState;
     const computedBy = document.getElementById('lsComputedBy')?.value.trim() || '—';
     const lmcNote = document.getElementById('lsLmcNote')?.value.trim() || 'None';
+    const wDec = s.weightDec;
+    const mDec = s.momentDec;
 
     return [
       '============================================================',
-      `AIRCRAFT LOAD SHEET — ${s.ac.name.toUpperCase()}`,
+      `AIRCRAFT LOAD SHEET — ${String(s.ac.name || 'AIRCRAFT').toUpperCase()}`,
       '============================================================',
       `${s.datumLabel} | Generated: ${lastTimestamp}`,
       `Result: ${s.stampText}`,
@@ -757,7 +854,7 @@ function injectStyles() {
       '',
       '--- STATION WEIGHT & MOMENT TABLE ---',
       ...s.rows.map(row =>
-        `• ${row.name}: Weight = ${fmtNum(row.weight, 1)} ${s.units.w} | Arm = ${fmtNum(row.arm, 2)} ${s.units.a} | Moment = ${fmtNum(row.moment, 1)} ${s.units.m} [${row.calcText}]`
+        `• ${row.name}: Weight = ${fmtNum(row.weight, wDec)} ${s.units.w} | Arm = ${fmtNum(row.arm, 2)} ${s.units.a} | Moment = ${fmtNum(row.moment, mDec)} ${s.units.m} [${row.calcText}]`
       ),
       '',
       '--- DETAILED STEP-BY-STEP CALCULATIONS ---',
@@ -766,18 +863,20 @@ function injectStyles() {
       '--- SIGN-OFF & DISPATCH RECORD ---',
       `Computed / Checked By: ${computedBy}`,
       `Last-Minute Changes (LMC): ${lmcNote}`,
-      `Final Totals: Weight = ${fmtNum(s.totalWeight, 1)} ${s.units.w} | Moment = ${fmtNum(s.totalMoment, 1)} ${s.units.m} | CG = ${s.cgDisplay}`
+      `Final Totals: Weight = ${fmtNum(s.totalWeight, wDec)} ${s.units.w} | Moment = ${fmtNum(s.totalMoment, mDec)} ${s.units.m} | CG = ${s.cgDisplay}`
     ].join('\n');
   }
 
   function buildCsv() {
     const s = lastState;
+    const wDec = s.weightDec;
+    const mDec = s.momentDec;
     const lines = [
       `Station / Item,Weight (${s.units.w}),Arm (${s.units.a}),Moment (${s.units.m}),Formula / Calculation`,
       ...s.rows.map(row =>
-        [csvCell(row.name), Number(row.weight).toFixed(1), Number(row.arm).toFixed(2), Number(row.moment).toFixed(1), csvCell(row.calcText)].join(',')
+        [csvCell(row.name), num(row.weight).toFixed(wDec), num(row.arm).toFixed(2), num(row.moment).toFixed(mDec), csvCell(row.calcText)].join(',')
       ),
-      [csvCell('TOTAL / CG'), Number(s.totalWeight).toFixed(1), csvCell(s.footArmLabel), Number(s.totalMoment).toFixed(1), csvCell(s.footCalc)].join(','),
+      [csvCell('TOTAL / CG'), num(s.totalWeight).toFixed(wDec), csvCell(s.footArmLabel), num(s.totalMoment).toFixed(mDec), csvCell(s.footCalc)].join(','),
       '',
       'Step,Computation / Formula,Result / Check',
       ...s.steps.map((step, idx) => [idx + 1, csvCell(`${step.label}: ${step.expr}`), csvCell(step.result)].join(',')),

@@ -36,13 +36,20 @@ const SimUI = {
   /* Control row and verdict lamps. p is the id prefix; rwys is [{id, label}]. */
   controls(p, rwys) {
     return `<div class="fl-ctl">
-        <label>Runway <select id="${p}-rwy">${rwys.map(r => `<option value="${r.id}">${r.label}</option>`).join('')}</select></label>
-        <label>Temp <input type="number" class="cd cd-t" min="-20" max="50" step="1" value="30" inputmode="numeric" aria-label="Outside air temperature, degrees Celsius"> &deg;C</label><label>Elevation <input type="number" class="cd cd-e" min="0" max="9000" step="100" value="21" inputmode="numeric" aria-label="Airport elevation, feet"> ft</label><div id="${p}-tod" class="fl-seg fl-tod" role="group" aria-label="Time of day"><button type="button" data-t="day" aria-pressed="true">Day</button><button type="button" data-t="afternoon" aria-pressed="false">Afternoon</button><button type="button" data-t="night" aria-pressed="false">Night</button></div>
-        ${SimUI.switchHTML()}<div class="fl-go"><button type="button" class="fl-start" id="${p}-start">Start takeoff</button><button type="button" class="fl-reset" id="${p}-reset">Reset</button></div>
+        <div class="fl-conditions">
+        <label class="fl-field fl-runway"><span class="fl-field-label">Runway</span><select id="${p}-rwy">${rwys.map(r => `<option value="${r.id}">${r.label}</option>`).join('')}</select></label>
+        <label class="fl-field"><span class="fl-field-label">Temp</span><span class="fl-field-value"><input type="number" class="cd cd-t" min="-20" max="50" step="1" value="30" inputmode="numeric" aria-label="Outside air temperature, degrees Celsius"><span>&deg;C</span></span></label>
+        <label class="fl-field"><span class="fl-field-label">Elevation</span><span class="fl-field-value"><input type="number" class="cd cd-e" min="0" max="9000" step="100" value="21" inputmode="numeric" aria-label="Airport elevation, feet"><span>ft</span></span></label>
+        <div class="fl-field fl-units"><span class="fl-field-label">Units</span>${SimUI.switchHTML()}</div>
+        <div class="fl-field fl-time"><span class="fl-field-label">Time of day</span><div id="${p}-tod" class="fl-seg fl-tod" role="group" aria-label="Time of day"><button type="button" data-t="day" aria-pressed="true">Day</button><button type="button" data-t="afternoon" aria-pressed="false">Afternoon</button><button type="button" data-t="night" aria-pressed="false">Night</button></div></div>
+        </div>
       </div>
-      <div class="fl-verdict" id="${p}-verdict">
-        <div class="fl-lamps" role="status" aria-live="polite"><span class="fl-lamp s" data-l="SAFE">SAFE</span><span class="fl-lamp c" data-l="CAUTION">CAUTION</span><span class="fl-lamp u" data-l="UNSAFE">UNSAFE</span></div>
-        <div class="fl-vtext"><b id="${p}-vhead"></b><ul id="${p}-vlist"></ul></div>
+      <div class="fl-verdict-row">
+        <div class="fl-verdict" id="${p}-verdict">
+          <div class="fl-lamps" role="status" aria-live="polite"><span class="fl-lamp s" data-l="SAFE">SAFE</span><span class="fl-lamp c" data-l="CAUTION">CAUTION</span><span class="fl-lamp u" data-l="UNSAFE">UNSAFE</span></div>
+          <div class="fl-vtext"><b id="${p}-vhead"></b><ul id="${p}-vlist"></ul></div>
+        </div>
+        <div class="fl-actions"><div class="fl-go"><button type="button" class="fl-start" id="${p}-start">Start takeoff</button><button type="button" class="fl-reset" id="${p}-reset">Reset</button></div></div>
       </div>`;
   },
   /* Readout cards and the result card that sit under the picture. */

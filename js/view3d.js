@@ -16,6 +16,7 @@ const View3D = (() => {
     rear: { yaw: 142, elev: 16, dist: 31 },
     top:  { yaw: 0,   elev: 80, dist: 37 }
   };
+  const MIN_CAM_DIST = 14, MAX_CAM_DIST = 52;
 
   /* Payload zones as boxes in inches: station range, height range, lateral range (+Z = left seat). */
   const ZONE_BOXES = {
@@ -83,9 +84,11 @@ const View3D = (() => {
     tab3d.setAttribute('aria-selected', String(is3d));
     view2d.hidden = is3d;
     view3d.hidden = !is3d;
+    const zoom2d = $('zoom2d');
+    if (zoom2d) zoom2d.hidden = is3d;
     if (hint) {
       hint.textContent = is3d
-        ? 'Drag a block onto a 3D zone (or tap a block then tap a 3D zone) to load weight, or drag one loaded 3D zone onto another to move its weight. Drag to orbit (one finger on a phone), scroll or pinch to zoom. On a touch screen, press and hold a loaded zone to move its weight.'
+        ? 'Drag a block onto a 3D zone (or tap a block then tap a 3D zone) to load weight, or drag one loaded 3D zone onto another to move its weight. Drag to orbit (one finger on a phone), use the Zoom controls, scroll or pinch to zoom. On a touch screen, press and hold a loaded zone to move its weight.'
         : 'Type a weight for each block, then drag a block onto a zone, or tap a block and then tap a zone. Drag a loaded zone onto another zone to move all of its weight, or use Move payload below the manifest for a partial amount.';
     }
     if (is3d) {
@@ -109,6 +112,24 @@ const View3D = (() => {
     camera.updateMatrixWorld(true);                          // labels project with this matrix, so refresh it first
     if (rulerGroup) rulerGroup.position.z = camera.position.z >= 0 ? RULER_Z : -RULER_Z;
     updateLabels();
+  }
+
+  function zoomBy(direction) {
+    if (!camera || !direction) return;
+    camDist = Math.max(MIN_CAM_DIST, Math.min(MAX_CAM_DIST, camDist * (direction > 0 ? 0.87 : 1 / 0.87)));
+    updateCamera();
+    render();
+  }
+
+  function resetCamera() {
+    const p = PRESETS.iso;
+    yawDeg = p.yaw;
+    elevDeg = p.elev;
+    camDist = p.dist;
+    document.querySelectorAll('#view3d [data-cam]').forEach(b => b.classList.toggle('active', b.dataset.cam === 'iso'));
+    syncOrbitUI();
+    updateCamera();
+    render();
   }
 
   function resize() {
@@ -1042,7 +1063,6 @@ const View3D = (() => {
          a touch screen, press and hold on it for a moment, then drag to the other zone. */
       const ptrs = new Map();
       let pinchD = 0, pinchDist = camDist, pinchMidX = 0, pinchMidY = 0, holdTimer = null;
-      const clampDist = v => Math.max(14, Math.min(52, v));
       const cancelHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
       const beginOrbit = (x, y) => { startX = x; startY = y; startYaw = yawDeg; startElev = elevDeg; };
       const orbitTo = (x, y) => {
@@ -1085,7 +1105,7 @@ const View3D = (() => {
         if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (ptrs.size >= 2) {
           const t = twoFingers();
-          camDist = clampDist(pinchDist * pinchD / t.d);
+          camDist = Math.max(MIN_CAM_DIST, Math.min(MAX_CAM_DIST, pinchDist * pinchD / t.d));
           yawDeg = ((startYaw - (t.mx - pinchMidX) * 0.45 + 540) % 360) - 180;
           elevDeg = Math.max(4, Math.min(84, startElev + (t.my - pinchMidY) * 0.35));
           syncOrbitUI(); updateCamera(); render();
@@ -1133,19 +1153,15 @@ const View3D = (() => {
       // scroll-wheel zoom, double-click / double-tap to reset the view
       canvas.addEventListener('wheel', e => {
         e.preventDefault();
-        camDist = clampDist(camDist * Math.exp(e.deltaY * 0.0012));
+        camDist = Math.max(MIN_CAM_DIST, Math.min(MAX_CAM_DIST, camDist * Math.exp(e.deltaY * 0.0012)));
         updateCamera(); render();
       }, { passive: false });
-      const resetView = () => {
-        const p = PRESETS.iso; yawDeg = p.yaw; elevDeg = p.elev; camDist = p.dist;
-        syncOrbitUI(); updateCamera(); render();
-      };
-      canvas.addEventListener('dblclick', resetView);
+      canvas.addEventListener('dblclick', resetCamera);
       let lastTap = 0;
       canvas.addEventListener('pointerup', e => {
         if (e.pointerType !== 'touch' || moved) return;
         const now = Date.now();
-        if (now - lastTap < 320 && !getSelectedBlockWeight()) { resetView(); lastTap = 0; } else lastTap = now;
+        if (now - lastTap < 320 && !getSelectedBlockWeight()) { resetCamera(); lastTap = 0; } else lastTap = now;
       });
 
       /* Dragging a block from the tray: the tray's own drag code only knows the 2D zones, so the 3D view
@@ -1316,6 +1332,13 @@ const View3D = (() => {
     const t2 = $('tab2d'), t3 = $('tab3d');
     if (t2) t2.addEventListener('click', () => setTab('2d'));
     if (t3) t3.addEventListener('click', () => setTab('3d'));
+    const zoomControls = document.querySelector('#view3d .zoom3d');
+    if (zoomControls) zoomControls.addEventListener('click', e => {
+      const button = e.target.closest('[data-zoom3d]');
+      if (!button) return;
+      if (button.dataset.zoom3d === 'fit') resetCamera();
+      else zoomBy(Number(button.dataset.zoom3d));
+    });
   });
 
   return { init, update, setTab, resize };
