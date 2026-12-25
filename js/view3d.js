@@ -5,9 +5,10 @@
    line up with the 2D profile. */
 const View3D = (() => {
   const U = 20;            // inches per world unit
+  const ENV_K = U / 39.3701;
   const PIN_STRIPE = false;  // thin navy line under the red cheat line
   const REF_Y = 0.9;       // height of the CG envelope rails (under the belly)
-  const RUNWAY_D = 28;     // runway width, world units
+  const RUNWAY_D = 60 * ENV_K;
   const RULER_Z = 12.2;    // station ruler offset from the centreline
   const TARGET = { x: 2.0, y: 2.3, z: 0 };
   const PRESETS = {
@@ -355,22 +356,6 @@ const View3D = (() => {
     g.addColorStop(0, '#7DB9E2'); g.addColorStop(0.55, '#BFDDF0'); g.addColorStop(1, '#E4F1F9');
     ctx.fillStyle = g; ctx.fillRect(0, 0, 16, 256);
     return srgb(new THREE.CanvasTexture(c));
-  }
-
-  function makeAsphaltTexture() {
-    const c = document.createElement('canvas');
-    c.width = c.height = 256;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#3B4656'; ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 2600; i++) {
-      const v = 40 + Math.random() * 40;
-      ctx.fillStyle = `rgba(${v},${v + 6},${v + 14},${0.25 + Math.random() * 0.3})`;
-      ctx.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1 + Math.random() * 2);
-    }
-    const t = srgb(new THREE.CanvasTexture(c));
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(170, 4);
-    return t;
   }
 
   /* Paint the fuselage skin per texel: cheat line, windows, belly. Each texel is traced back to its
@@ -734,31 +719,12 @@ const View3D = (() => {
   function buildEnvironment(ac) {
     if (envGroup) { scene.remove(envGroup); disposeTree(envGroup); }
     envGroup = new THREE.Group();
-    const g = ac.geo, runwayLen = 1300, HALF = RUNWAY_D / 2;
+    const g = ac.geo, HALF = RUNWAY_D / 2;
     todKey = (window.FleetScene && FleetScene.tod) || 'day';
-    const world = Env3D.build(THREE, { tod: todKey, k: 1.97, rw: HALF });
+    const world = Env3D.build(THREE, { tod: todKey, k: ENV_K, rw: HALF });
     envGroup.add(world.group); applyTod(world);
 
-    const runway = new THREE.Mesh(new THREE.PlaneGeometry(runwayLen, RUNWAY_D), new THREE.MeshStandardMaterial({ map: makeAsphaltTexture(), roughness: 0.9 }));
-    runway.rotation.x = -Math.PI / 2; runway.receiveShadow = true; envGroup.add(runway);
-
-    const white = new THREE.MeshBasicMaterial({ color: 0xF8FAFC });
-    const whiteSoft = new THREE.MeshBasicMaterial({ color: 0xF8FAFC, transparent: true, opacity: 0.85 });
     const flat = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); envGroup.add(m); return m; };
-
-    [-HALF + 0.5, HALF - 0.5].forEach(z => flat(new THREE.PlaneGeometry(runwayLen, 0.22), white, 0, 0.002, z));
-    for (let x = -640; x <= 640; x += 5) flat(new THREE.PlaneGeometry(2.6, 0.2), whiteSoft, x, 0.002, 0);
-    [-17, 22].forEach(tx => { for (let kz = -HALF + 2; kz <= HALF - 1.9; kz += 1.5) flat(new THREE.PlaneGeometry(2.4, 0.6), whiteSoft, tx, 0.002, kz); });
-
-    const baseMat = new THREE.MeshStandardMaterial({ color: 0x0F172A, roughness: 0.55 });
-    const stemMat = new THREE.MeshStandardMaterial({ color: 0xCBD5E1, metalness: 0.5, roughness: 0.35 });
-    const lensMat = new THREE.MeshBasicMaterial({ color: 0xFDE047 });
-    for (let lx = -300; lx <= 300; lx += 9) [-HALF - 0.5, HALF + 0.5].forEach(lz => {
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.04, 12), baseMat); pad.position.set(lx, 0.02, lz);
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.3, 10), stemMat); stem.position.set(lx, 0.18, lz);
-      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.1, 12), lensMat); lens.position.set(lx, 0.36, lz);
-      envGroup.add(pad, stem, lens);
-    });
 
     flat(new THREE.PlaneGeometry(0.1, RUNWAY_D), new THREE.MeshBasicMaterial({ color: 0x38BDF8 }), staX(ac, 0), 0.004, 0);
     flat(new THREE.PlaneGeometry(0.11, RUNWAY_D), new THREE.MeshBasicMaterial({ color: 0xFACC15 }), 0, 0.004, 0);
@@ -799,9 +765,9 @@ const View3D = (() => {
     if (!scene || !world) return;
     if (scene.background && scene.background.dispose) scene.background.dispose();
     scene.background = world.bg;
-    scene.fog = new THREE.Fog(world.fog, 160, 3600);
+    scene.fog = new THREE.Fog(world.fog, 160 * ENV_K, 3600 * ENV_K);
     if (hemiLight) { hemiLight.color.setHex(world.hemi[0]); hemiLight.groundColor.setHex(world.hemi[1]); hemiLight.intensity = world.hemi[2] * LK; }
-    if (keyLight) { keyLight.color.setHex(world.sun[0]); keyLight.intensity = world.sun[1] * LK * (world.night ? 1 : 1.05); }
+    if (keyLight) { keyLight.color.setHex(world.sun[0]); keyLight.intensity = world.sun[1] * LK * (world.night ? 1 : 1.05); keyLight.position.set(...world.sun[2]); keyLight.target.position.set(0, 0, 0); }
     if (fillLight) { fillLight.color.setHex(world.fill[0]); fillLight.intensity = world.fill[1] * LK; }
   }
   window.addEventListener('tod-change', () => { if (initialized && lastAc && ((window.FleetScene && FleetScene.tod) || 'day') !== todKey) { buildEnvironment(lastAc); applyTransforms(); render(); } });
@@ -814,14 +780,14 @@ const View3D = (() => {
     airframe = new THREE.Group();
 
     const mats = {
-      white: new THREE.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.4, metalness: 0 }),
-      red: new THREE.MeshStandardMaterial({ color: 0xC8202B, roughness: 0.4, metalness: 0.1 }),
-      metal: new THREE.MeshStandardMaterial({ color: 0xCBD5E1, roughness: 0.28, metalness: 0.6 }),
-      dark: new THREE.MeshStandardMaterial({ color: 0x1F2937, roughness: 0.7 }),
+      white: new THREE.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.3, metalness: 0.06 }),
+      red: new THREE.MeshStandardMaterial({ color: 0xC8202B, roughness: 0.32, metalness: 0.08 }),
+      metal: new THREE.MeshStandardMaterial({ color: 0xCBD5E1, roughness: 0.3, metalness: 0.62 }),
+      dark: new THREE.MeshStandardMaterial({ color: 0x1F2937, roughness: 0.55 }),
       tire: new THREE.MeshStandardMaterial({ color: 0x15191F, roughness: 0.85 }),
       hub: new THREE.MeshStandardMaterial({ color: 0xD1D5DB, roughness: 0.4, metalness: 0.5 }),
-      skin: new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0 }),
-      surf: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0, side: THREE.DoubleSide }),
+      skin: new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.04 }),
+      surf: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.04, side: THREE.DoubleSide }),
       seat: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65 })
     };
     const staMin = KEYS[0][0], staSpan = KEYS[KEYS.length - 1][0] - staMin;
@@ -837,15 +803,16 @@ const View3D = (() => {
     const bs = new THREE.Shape();
     [[-1.3, 0.5], [-2.5, 9], [-2.2, 22], [-1.4, 32.5], [0, 34.5], [1.4, 32.5], [2.2, 22], [2.5, 9], [1.3, 0.5]]
       .forEach(([x, y], i) => i ? bs.lineTo(x / U, y / U) : bs.moveTo(x / U, y / U));
-    const bladeGeo = new THREE.ExtrudeGeometry(bs, { depth: 0.07, bevelEnabled: false });
-    bladeGeo.rotateY(Math.PI / 2); bladeGeo.translate(-0.035, 0, 0);
+    const bladeGeo = new THREE.ExtrudeGeometry(bs, { depth: 0.026, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.012, bevelSegments: 2 });
+    bladeGeo.rotateY(Math.PI / 2); bladeGeo.translate(-0.013, 0, 0);
     const prop = new THREE.Group();
-    const b1 = new THREE.Mesh(bladeGeo, mats.dark), b2 = new THREE.Mesh(bladeGeo, mats.dark); b2.rotation.x = Math.PI;
+    const propMat = new THREE.MeshStandardMaterial({ color: 0x252B32, roughness: 0.36, metalness: 0.24 });
+    const b1 = new THREE.Mesh(bladeGeo, propMat), b2 = new THREE.Mesh(bladeGeo, propMat); b2.rotation.x = Math.PI;
     const tip = new THREE.Shape();
     [[-1.7, 29], [-1.4, 32.5], [0, 34.5], [1.4, 32.5], [1.7, 29]].forEach(([x, y], i) => i ? tip.lineTo(x / U, y / U) : tip.moveTo(x / U, y / U));
-    const tipGeo = new THREE.ExtrudeGeometry(tip, { depth: 0.09, bevelEnabled: false });
-    tipGeo.rotateY(Math.PI / 2); tipGeo.translate(-0.045, 0, 0);
-    const yellow = new THREE.MeshStandardMaterial({ color: 0xFACC15, roughness: 0.5 });
+    const tipGeo = new THREE.ExtrudeGeometry(tip, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.008, bevelSegments: 2 });
+    tipGeo.rotateY(Math.PI / 2); tipGeo.translate(-0.015, 0, 0);
+    const yellow = new THREE.MeshStandardMaterial({ color: 0xEAB308, roughness: 0.36, metalness: 0.08 });
     const t1 = new THREE.Mesh(tipGeo, yellow), t2 = new THREE.Mesh(tipGeo, yellow); t2.rotation.x = Math.PI;
     prop.add(b1, b2, t1, t2); prop.position.set(hubX - 0.02, hubY, 0); prop.rotation.x = 0.55; airframe.add(shadowed(prop));
     const disc = new THREE.Mesh(new THREE.CircleGeometry(34.5 / U, 40), new THREE.MeshBasicMaterial({ color: 0x64748B, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
@@ -854,6 +821,46 @@ const View3D = (() => {
     const mouth = new THREE.Mesh(new THREE.CircleGeometry(1, 36), mats.dark);
     mouth.scale.set(11.2 / U, 9.2 / U, 1); mouth.rotation.y = -Math.PI / 2; mouth.position.set(staX(ac, -44.15), 48 / U, 0);
     airframe.add(mouth);
+
+    // Engine-cowl seams and the small, recessed intake and exhaust outlets.
+    const bodySidePoint = (sta, height, side) => {
+      const p = prof(sta), mid = (p.top + p.bot) / 2, rad = (p.top - p.bot) / 2;
+      const q = Math.min(1, Math.abs(height - mid) / rad);
+      const z = p.hw * Math.pow(Math.max(0, 1 - Math.pow(q, p.e)), 1 / p.e) + 0.16;
+      return pt(ac, sta, height, side * z);
+    };
+    const seamMat = new THREE.LineBasicMaterial({ color: 0x8994A2, transparent: true, opacity: 0.65 });
+    [-1, 1].forEach(side => {
+      const panel = [[-34, 42], [-28.5, 42], [-28.5, 54], [-34, 54]]
+        .map(([sta, height]) => bodySidePoint(sta, height, side));
+      airframe.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(panel), seamMat));
+
+      const exhaustSta = -28, exhaustHeight = 42.5, p = prof(exhaustSta);
+      const mid = (p.top + p.bot) / 2, rad = (p.top - p.bot) / 2;
+      const q = Math.min(1, Math.abs(exhaustHeight - mid) / rad);
+      const skinZ = p.hw * Math.pow(Math.max(0, 1 - Math.pow(q, p.e)), 1 / p.e) / U;
+      const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.14, 18, 1, true), mats.metal);
+      exhaust.rotation.x = Math.PI / 2;
+      exhaust.position.set(staX(ac, exhaustSta), exhaustHeight / U, side * (skinZ + 0.045));
+      airframe.add(exhaust);
+      const outlet = new THREE.Mesh(new THREE.CircleGeometry(0.047, 18), mats.dark);
+      outlet.rotation.y = side < 0 ? Math.PI : 0;
+      outlet.position.set(staX(ac, exhaustSta), exhaustHeight / U, side * (skinZ + 0.12));
+      airframe.add(outlet);
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.012, 8, 18), mats.metal);
+      lip.rotation.y = side < 0 ? Math.PI : 0;
+      lip.position.set(staX(ac, exhaustSta), exhaustHeight / U, side * (skinZ + 0.12));
+      airframe.add(lip);
+    });
+    const intake = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), mats.dark);
+    intake.scale.set(0.17, 0.035, 0.2);
+    intake.position.set(staX(ac, -36), 38.7 / U, 0);
+    airframe.add(intake);
+    const intakeLip = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.018, 8, 24), mats.metal);
+    intakeLip.rotation.x = Math.PI / 2;
+    intakeLip.scale.set(1, 0.72, 1);
+    intakeLip.position.set(staX(ac, -36), 38.65 / U, 0);
+    airframe.add(intakeLip);
 
     // instrument panel and seats
     const panel = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.55, 1.7), mats.dark); panel.position.set(staX(ac, 14), 59 / U, 0); airframe.add(panel);
@@ -874,6 +881,18 @@ const View3D = (() => {
     airframe.add(shadowed(buildSurface(ac, full, foilPoints(18, 0.02), mats.surf)));
     const hinge = new THREE.LineBasicMaterial({ color: 0x6B7280 });
     airframe.add(hingeLines(ac, half, 0.02, 0.70, 24, 96, hinge), hingeLines(ac, half, 0.02, 0.76, 102, 176, hinge));
+    [1, -1].forEach(side => {
+      const z = side * 52, section = secAt(half, Math.abs(z)), chordPos = 0.22;
+      const station = section.le + section.chord * chordPos;
+      const height = section.y + section.chord * (nacaC(chordPos, 0.02) + section.thick * nacaT(chordPos));
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.018, 20), mats.metal);
+      cap.position.set(staX(ac, station), height / U + 0.012, z / U);
+      airframe.add(cap);
+      const center = new THREE.Mesh(new THREE.CircleGeometry(0.035, 16), mats.dark);
+      center.rotation.x = -Math.PI / 2;
+      center.position.set(staX(ac, station), height / U + 0.023, z / U);
+      airframe.add(center);
+    });
     [1, -1].forEach(side => {
       airframe.add(shadowed(limb(pt(ac, 35, 33, side * 17), pt(ac, 46, 85.6, side * 100), 0.075, mats.metal)));
       const fit = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), mats.metal); fit.scale.set(1.6, 0.7, 1.1); fit.position.copy(pt(ac, 46, 83.2, side * 100)); airframe.add(fit);

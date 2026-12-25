@@ -1,46 +1,74 @@
-# Testing and Validation Results: Cessna 150M
+# Testing and validation
 
-Method: automated run in headless Chromium. Expected values are calculated separately: weight = 1,125 + loads; moment = 36,600 + sum(load x arm); CG = moment / weight.
-Loads: Pilot / Passenger / Baggage 1 / Baggage 2 / Fuel (lbs).
+This is a static browser application with no automated test runner. Cessna preset weights, moments, and CG values below were independently recalculated against the current source model; selected cases were also checked in Chromium. Takeoff outcomes and fleet preset values are reference outputs calculated from the current model code, not real aircraft performance data.
 
-| Test | Loads | Expected | Actual | Baggage status | Result |
-|---|---|---|---|---|---|
-| 1 | 170 / 170 / 0 / 0 / 135 | 1,600 lbs; 55,530 lb·in; 34.71 in; WITHIN ALLOWABLE WEIGHT; WITHIN CG LIMITS | 1,600 lbs; 55,530 lb·in; 34.71 in; WITHIN ALLOWABLE WEIGHT; WITHIN CG LIMITS | WITHIN LOAD LIMITS | PASS |
-| 2 | 120 / 0 / 0 / 150 / 30 | 1,425 lbs; 55,140 lb·in; 38.69 in; WITHIN ALLOWABLE WEIGHT; AFT CG LIMIT EXCEEDED | 1,425 lbs; 55,140 lb·in; 38.69 in; WITHIN ALLOWABLE WEIGHT; AFT CG LIMIT EXCEEDED | LOAD LIMIT EXCEEDED: AREA 2, COMBINED | PASS |
-| 3 | 200 / 200 / 80 / 40 / 135 | 1,780 lbs; 66,350 lb·in; 37.28 in; EXCEEDS MTOW; WITHIN CG LIMITS | 1,780 lbs; 66,350 lb·in; 37.28 in; EXCEEDS MTOW; WITHIN CG LIMITS | WITHIN LOAD LIMITS | PASS |
-| 4 (hypothetical empty weight 1,150 lbs at 30.00 in) | 170 / 0 / 0 / 0 / 0 | 1,320 lbs; 41,130 lb·in; 31.16 in; limit 31.68 in; WITHIN ALLOWABLE WEIGHT; FORWARD CG LIMIT EXCEEDED | 1,320 lbs; 41,130 lb·in; 31.16 in; WITHIN ALLOWABLE WEIGHT; FORWARD CG LIMIT EXCEEDED; pitch -3.5 deg nose down; CAUTION: NOSE GEAR OVERLOAD RISK | WITHIN LOAD LIMITS | PASS |
+## Cessna 150M validation presets
 
-- Test 1 is the POH sample loading. The app gives 55,530 lb-in (CG 34.71 in). The POH gives 55,600 (34.75 in) because it reads moments rounded to 0.1 thousand.
-- Forward limit: 31.50 in at 1,280 lbs, 32.20 at 1,440, 32.90 at 1,600. It cannot be crossed with the handbook empty CG, so Test 4 uses a hypothetical empty weight and CG (not Cessna 150M data) to show the warning.
-- Tests 1 to 4 were re-run on 2026-12-07 in the full page (index.html with all scripts, Three.js r147, headless Chromium, 1400 x 900). The telemetry and status banners matched the table above for all four, with no script errors.
-- Not tested: physical iOS or Android devices, Safari, Firefox.
+Default takeoff conditions are 30°C, 21 ft airport elevation, and NAIA 06/24 (3,737 m). Loads are listed as Crew / Passenger / Baggage 1 / Baggage 2 / Fuel in pounds. Moment is calculated as empty moment plus the sum of each load multiplied by its arm; CG is total moment divided by total weight.
 
-## Checks after removing entry caps
-- Aft Cargo set to 2,000 lbs: CG 65.47 in (expected (36,600 + 2,000 x 84) / 3,125 = 65.47). Status: AFT CG LIMIT EXCEEDED, EXCEEDS MTOW, LOAD LIMIT EXCEEDED (AREA 2, COMBINED), TAIL STRIKE: CG AFT OF MAIN GEAR, pitch +13.1 deg nose up. PASS.
-- Fuel typed as 300 lbs: accepted, LOAD LIMIT EXCEEDED: FUEL CAPACITY shown. PASS.
-- Crew typed as 5,000 lbs: accepted, EXCEEDS MTOW shown. PASS.
-- Zone regions do not overlap each other; in phone emulation each is at least 58 px wide and 56 px tall.
+| Test | Loads (lb) | Weight; moment; CG | Expected limit and takeoff result | Result |
+|---|---|---|---|---|
+| 1 — Standard Dual + Full Fuel | 170 / 170 / 0 / 0 / 135 | 1,600 lb; 55,530 lb·in; 34.71 in | Within weight, CG, and load limits; simulated takeoff reaches 50 ft at 472 m | PASS |
+| 2 — Pilot + Partial Fuel | 170 / 0 / 0 / 0 / 60 | 1,355 lb; 45,750 lb·in; 33.76 in | Within weight, CG, and load limits; simulated takeoff reaches 50 ft at 334.1 m | PASS |
+| 3 — Aft CG & Baggage Exceedance | 120 / 0 / 0 / 150 / 30 | 1,425 lb; 55,140 lb·in; 38.69 in | Aft CG and area 2/combined baggage limits exceeded; takeoff simulation reports a tail strike | PASS |
+| 4 — Hypothetical BEW Shift | 170 / 0 / 0 / 0 / 0 | 1,320 lb; 41,130 lb·in; 31.16 in | Hypothetical BEW 1,150 lb at 30.00 in; forward limit 31.68 in; no-fuel caution and takeoff blocked | PASS |
+| 5 — Overweight & Placard Stress Test | 200 / 200 / 130 / 50 / 135 | 1,840 lb; 70,390 lb·in; 38.26 in | MTOW, aft CG, and baggage limits exceeded; takeoff simulation reports a climb failure | PASS |
 
-## Forward CG limit, main gear station
-- Main wheel station 47.1 in and nose wheel -10.8 in are from the POH Section 6 equipment list (wheelbase 57.9 in against the published 58 in).
+- Test 1 is based on the POH sample loading. The application calculates 55,530 lb·in (CG 34.71 in); the POH reports 55,600 lb·in (34.75 in) using moments rounded to 0.1 thousand.
+- The forward limit is 31.50 in at 1,280 lb, 32.20 in at 1,440 lb, and 32.90 in at 1,600 lb. The forward limit cannot be crossed using the handbook empty CG and the modeled loading arms. Test 4 is intentionally hypothetical and is not Cessna 150M data.
+- Tests 1–3 and 5 restore handbook empty-weight data. Test 4 applies the hypothetical empty weight until another preset or **Clear All Loads** is selected. Clear All Loads removes payload and fuel.
+- The takeoff simulation blocks a takeoff when there is no payload or no fuel. Test 4's no-fuel case therefore verifies the warning/guard, not an actual takeoff run.
 
-## Block loading
-- Block weight box empty: dropping that block shows a message asking for a weight. PASS.
-- Crew block 75, Cargo block 40, Fuel block 30 (each in its own box): Crew block dropped on Crew gives 75 lbs, Cargo block on Forward Cargo gives 40, Fuel block on Fuel gives 30; a Fuel block cannot be dropped on a payload zone. Changing one block's weight does not change the others. PASS.
+## Cessna loading and limits checks
 
-## Zone transfers
-- Dragging Forward Cargo (100 lbs) onto Aft Cargo moves all 100 lbs. PASS.
-- Move payload, Forward Cargo to Aft Cargo, 50 lbs, on 100 lbs: leaves 50 forward and 50 aft. PASS.
-- Test 4 (hypothetical, not real 150M data): basic empty 1,150 lbs at 30.00 in, pilot 170 lbs. Expected: weight 1,320 lbs, moment 41,130 lb-in, CG 31.16 in, forward limit 31.68 in at 1,320 lbs, so FORWARD CG LIMIT EXCEEDED, weight within MTOW, nose-down pitch. Actual: see results below.
-- After Test 4, Reset to Zero Payload and Tests 1 to 3 restore 1,125 lbs at 32.53 in, and the telemetry label returns to Basic Empty Weight (BEW).
-- Test 4 actual: 1,320 lbs; 41,130 lb-in; CG 31.16 in; limit 31.68 in; WITHIN ALLOWABLE WEIGHT; FORWARD CG LIMIT EXCEEDED; pitch -3.5 deg nose down; telemetry labelled HYPOTHETICAL. PASS.
+These cases verify that typed loads are accepted and limit exceedances are reported rather than silently capped:
 
-## 3D Inspection view (js/view3d.js)
-Checked by script in headless Chromium with software rendering, on Three.js r147 (the version the page loads) and r160, using a test page that stubs the app. Not run in the full page on a real device.
-- The 3D tab shows the aircraft pitched about the main gear, with CG, weight and pitch readouts matching the 2D view. PASS.
-- Station ruler labels follow the camera in all four angle presets (previously they lagged one move behind). PASS.
-- Dropping a block from the tray onto a zone's weight card adds that block's weight to that zone (tested on the PAX card: 170 + 1,000 = 1,170 lbs). PASS.
-- Tapping a card with a block armed adds the block's weight to that card's zone (PAX, Aft Cargo, Fuel, Crew each tested). PASS.
-- With "Hide payload boxes" on, tapping the aircraft adds nothing; the people, baggage and fuel stay visible but see-through. PASS.
-- Baggage items appear as the load nears the placard and turn red over it; the fuel level rises with the fuel load. Checked in screenshots. PASS.
-- Not tested: touch gestures (pinch zoom, tap to load) on a physical phone or tablet, Safari, Firefox, and the page with Three.js blocked (the 2D view is expected to keep working).
+- Aft Cargo at 2,000 lb: weight 3,125 lb, moment 204,600 lb·in, CG 65.47 in. Expected: aft CG/MTOW/load-limit warnings and CG behind the main gear.
+- Fuel at 300 lb: accepted; fuel-capacity exceedance is shown.
+- Crew at 5,000 lb: accepted; MTOW exceedance is shown.
+- Crew, PAX, Cargo, and Fuel blocks use independent amount fields. Empty block amounts prompt for an amount; incompatible block/zone types are rejected.
+- A 100 lb payload moved from Forward Cargo to Aft Cargo transfers all 100 lb when dragging one loaded zone to another. The Move payload form transfers only the requested amount; moving 50 lb leaves 50 lb in each zone.
+- On mobile-width emulation, loading zones remain individually targetable and the 2D profile can be zoomed and panned.
+
+## Fleet preset reference outputs
+
+Calculated from each aircraft's **Typical Load** preset at the default conditions above and on NAIA 06/24. Fleet weights are in kg; CG is % MAC. Distances are simulated distances to the model's 35 ft obstacle height. These values are for regression comparisons only.
+
+| Aircraft | Preset passengers | Takeoff weight | CG | Model status / result | Distance to 35 ft |
+|---|---:|---:|---:|---|---:|
+| Boeing 777-300ER | 358 | 293,682 kg | 28.50% MAC | SAFE / normal | 2,232.2 m |
+| Airbus A380-800 | 412 | 466,518 kg | 32.04% MAC | SAFE / normal | 2,132.0 m |
+| Airbus A320-200 | 145 | 66,984 kg | 31.31% MAC | SAFE / normal | 1,876.7 m |
+| ATR 72-600 | 63 | 21,552 kg | 29.56% MAC | SAFE / normal | 1,243.9 m |
+
+A prior browser smoke check confirmed the Boeing 777 Typical Load receipt showed 293,682 kg. Changing units to imperial displayed pounds while preserving the underlying metric load; switching back restored the metric display.
+
+## Manual regression checklist
+
+Run these checks when changing the app. They describe expected behavior and are not a claim that every browser/device combination has been tested.
+
+- **Aircraft selection:** switch among Cessna 150M, 777-300ER, A380-800, A320-200, and ATR 72-600; confirm the selected aircraft name, profile, manifest, telemetry, and active load presets update together.
+- **Presets and reset:** check the five Cessna tests and each fleet load preset. Confirm **Clear All Loads** clears payload/fuel; confirm the takeoff **Reset** button resets only the takeoff display and preserves loads.
+- **Loading:** type a value or use sliders where available; load a block by drag-and-drop and by tap-to-arm then tap a compatible zone. Check that invalid block/zone combinations are rejected and capacity/placard exceedances are visible.
+- **Units:** switch between kg · m and lbs · ft with nonzero block and manifest values. Confirm values convert for display/input without changing the model's load or result.
+- **Takeoff conditions:** select each runway, vary temperature and elevation, and choose Day/Afternoon/Night. Confirm runway, temperature, and elevation update the result; time of day changes scenery only. Verify temperature and elevation are clamped to their control ranges.
+- **Takeoff controls:** try Start takeoff with no payload and with no fuel; then run a valid and an unsafe preset. Confirm the simulation/result updates and Reset returns it to ready without changing the manifest.
+- **Visualization and responsive layout:** test 2D/3D tabs, 2D zoom/fit/pan, 3D angle/zoom/orbit controls, mobile horizontal aircraft-name scrolling, and the collapsible status banners at phone width.
+- **Receipt and theme:** open the load sheet receipt in both modes and check that light/dark theme switching remains usable.
+
+## 3D inspection checks
+
+The Cessna 3D inspection view was checked in headless Chromium using Three.js r147 and r160. The checks used a test page that stubs the application; they were not full-page tests on a physical device.
+
+- CG, weight, pitch, and loaded zones track the 2D state.
+- Station ruler labels remain aligned across the four camera presets.
+- Dragging or arming a block and tapping a compatible 3D load card adds the load to that zone.
+- With **Hide payload boxes** enabled, tapping the aircraft does not add a load; displayed people, baggage, and fuel remain visible.
+- Baggage visualization responds to the placard threshold and fuel visualization responds to fuel load.
+
+## Model boundaries and untested environments
+
+- Main wheel station 47.1 in and nose wheel station −10.8 in are from the POH Section 6 equipment list; the resulting wheelbase is 57.9 in versus the published 58 in.
+- Zero-fuel, landing, and ramp limits are not modelled for the Cessna. Airliner CG limits, arms, and some empty-weight assumptions are training estimates.
+- Takeoff performance is a simplified simulation, not certified data. It does not model wind, runway slope, or runway-surface effects.
+- Physical iOS/Android devices, Safari, Firefox, and WebGL/CDN failure behavior have not been fully tested. The 2D profile is the fallback when 3D is unavailable.

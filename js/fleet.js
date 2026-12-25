@@ -13,6 +13,7 @@
 
   /* ---------- State ---------- */
   const S = { ac: null, mode: 'c150', loads: {}, rwy: RUNWAYS[0], tod: 'day', ev: null, running: false };
+  let profileZoom = 100;
   const saved = {};
   const notes = {};
   let noteT = 0;
@@ -88,6 +89,12 @@
 
       ${SimUI.controls('fl', RUNWAYS.map(r => ({ id: r.id, label: `${r.name} &middot; ${fmt(r.len)} m` })))}
       <div class="fl-stage"><svg id="fl-sim" viewBox="0 0 1000 540" role="img" aria-label="Aircraft side profile, load stations and takeoff simulation at NAIA Terminal 3"></svg></div>
+      <div class="zoom2d" id="fl-zoom2d" role="group" aria-label="2D profile zoom">
+        <span>Zoom</span>
+        <button type="button" data-z="-1" aria-label="Zoom out">&minus;</button>
+        <button type="button" data-z="1" aria-label="Zoom in">+</button>
+        <button type="button" data-z="0">Fit</button>
+      </div>
       ${SimUI.result('fl')}
       </div>
       <div class="view3d" id="fl-view3d" hidden>
@@ -165,7 +172,7 @@
     $('fl-rows').innerHTML = a.zones.map(z => `<tr data-fz="${z.id}"><td><div class="manifest-zone">${icon(z.kind)}<span class="manifest-zone-copy"><b class="zn">${z.name}</b><small>${z.kind === 'pax' ? `Up to ${z.max} passengers at ${Wk(PAX_KG).main}` : z.kind === 'cargo' ? `Up to ${Wk(z.max).main}${z.vol ? ` (${z.vol} m&sup3; at 160 kg/m&sup3;)` : ''}` : `Up to ${Wk(z.max).main} (${fmt(z.max / 0.785)} L)`}</small></span></div></td>
       <td class="num">${f1(z.arm)}</td>
       <td><div class="wctl"><input type="range" min="0" max="${z.max}" step="${z.kind === 'pax' ? 1 : z.kind === 'fuel' ? 100 : 10}" value="0" data-fs="${z.id}" aria-label="${z.name} load slider, ${z.unit === 'pax' ? 'passengers' : 'kilograms'}">
-      <input type="number" min="0" step="any" inputmode="decimal" data-fi="${z.id}" aria-label="${z.name} load in ${z.unit === 'pax' ? 'passengers' : 'kilograms'}"><span class="fl-u">${wk(z)}</span></div></td>
+      <input type="number" min="0" step="any" inputmode="decimal" data-fi="${z.id}" aria-label="${z.name} load in ${z.kind === 'pax' ? 'passengers' : SimUI.isMetric() ? 'kilograms' : 'pounds'}"><span class="fl-u">${wk(z)}</span></div></td>
       <td class="num" data-fm="${z.id}"></td></tr>`).join('');
   }
 
@@ -476,7 +483,7 @@
     if (reduce) loopH.finish();
   }
 
-  const HINT2 = 'Type an amount for each block, then drag a block onto a matching zone, or tap a block and then tap a zone. Drag a loaded zone onto another zone of the same kind to move all of its load. The Load Manifest sliders still work.';
+  const HINT2 = 'Type an amount for each block, then drag a block onto a matching zone, or tap a block and then tap a zone. Drag a loaded zone onto another zone of the same kind to move all of its load. The Load Manifest sliders still work. On phones, zoom in and swipe horizontally to pan.';
   const HINT3 = 'Drag a block onto a 3D zone (or tap a block then tap a 3D zone) to load it, or drag one loaded 3D zone onto another to move its load. Drag to orbit (one finger on a phone), use the Zoom controls, scroll or pinch to zoom. On a touch screen, press and hold a loaded zone to move its load.';
 
   /* ---------- Orchestration ---------- */
@@ -492,11 +499,14 @@
   function select(id) {
     stopSim();
     S.mode = id; const bay = $('bay'), fl = $('fleet');
+    profileZoom = 100;
+    $('fl-sim').style.width = '100%';
+    document.querySelector('.fl-stage').scrollLeft = 0;
     document.querySelectorAll('.ftabs [data-ac]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.ac === id)));
     const links = { bay: document.querySelector('.nav nav a[data-orig="#bay"]'), tele: document.querySelector('.nav nav a[data-orig="#tele"]'), go: document.querySelector('.go') };
     if (id === 'c150') {
       note('');
-      bay.hidden = false; fl.hidden = true; $('activeName').textContent = cessna.name;
+      bay.hidden = false; fl.hidden = true; $('activeName').textContent = cessna.name; $('activeName').scrollLeft = 0;
       links.bay.setAttribute('href', '#bay'); links.tele.setAttribute('href', '#tele'); links.go.setAttribute('href', '#bay');
       $('footSpec').innerHTML = cessna.foot;
       setTimeout(() => window.dispatchEvent(new Event('resize')), 30);
@@ -505,7 +515,7 @@
     const a = FLEET[id]; S.ac = a;
     if (!a.__p) a.__p = plane(a, a.id);
     bay.hidden = true; fl.hidden = false;
-    $('activeName').textContent = `${a.name} (${a.airline})`;
+    $('activeName').textContent = `${a.name} (${a.airline})`; $('activeName').scrollLeft = 0;
     links.bay.setAttribute('href', '#fleet'); links.tele.setAttribute('href', '#fl-tele'); links.go.setAttribute('href', '#fleet');
     $('footSpec').innerHTML = `<li>${a.name}</li><li>${a.airline}</li>`;
     if (!saved[id]) saved[id] = Object.fromEntries(a.zones.map(z => [z.id, 0]));
@@ -595,6 +605,19 @@
       }
     });
     document.querySelector('.ftabs').addEventListener('click', e => { const b = e.target.closest('[data-ac]'); if (b && b.dataset.ac !== S.mode) select(b.dataset.ac); });
+    $('fl-zoom2d').addEventListener('click', e => {
+      const button = e.target.closest('[data-z]'); if (!button) return;
+      const direction = Number(button.dataset.z);
+      profileZoom = direction === 0 ? 100 : Math.max(100, Math.min(300, profileZoom + direction * 50));
+      const stage = document.querySelector('.fl-stage'), svg = $('fl-sim');
+      svg.style.width = `${profileZoom}%`;
+      if (profileZoom === 100) stage.scrollLeft = 0;
+      else {
+        const maxScroll = stage.scrollWidth - stage.clientWidth;
+        const center = stage.scrollWidth * (SC.PIVX / 1000) - stage.clientWidth / 2;
+        stage.scrollLeft = Math.max(0, Math.min(maxScroll, center));
+      }
+    });
     $('fl-presets').addEventListener('click', e => {
       const b = e.target.closest('[data-p]'); if (!b) return;
       const a = S.ac;

@@ -1,7 +1,5 @@
 /* Livery: cobalt field, white fuselage panels, sun-yellow and coral cheat-lines. */
 @font-face { font-family: 'Archivo'; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; src: url('../fonts/archivo-latin-wdth-normal.woff2') format('woff2'); }
-@font-face { font-family: 'B612'; font-weight: 400; font-display: swap; src: url('../fonts/b612-latin-400-normal.woff2') format('woff2'); }
-@font-face { font-family: 'B612'; font-weight: 700; font-display: swap; src: url('../fonts/b612-latin-700-normal.woff2') format('woff2'); }
 
 :root {
   --chromate: #E3B23C;
@@ -18,8 +16,8 @@
   --warnbg: #FEF3C7;
   --bad: #C4271C;
   --badbg: #FDDAD6;
-  --sans: 'B612', 'Segoe UI', system-ui, sans-serif;
-  --mono: 'B612', 'Segoe UI', system-ui, sans-serif;
+  --sans: 'Archivo', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'Archivo', 'Segoe UI', system-ui, sans-serif;
 }
 
 /* Base & Typography */
@@ -145,7 +143,7 @@ h1 {
 
 .tests {
   display: grid;
-  grid-template-columns: auto repeat(4, minmax(0, 1fr)) auto;
+  grid-template-columns: auto repeat(5, minmax(0, 1fr)) auto;
   gap: 8px;
   align-items: stretch;
 }
@@ -1339,10 +1337,6 @@ tr.over {
     flex: 1 1 auto;
   }
 
-  #scene {
-    min-width: 0;
-  }
-
   .swipe {
     display: block;
   }
@@ -1448,6 +1442,10 @@ tr.over {
 
   #view2d {
     margin-bottom: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
   }
 
   /* even spacing: hint, then the frame, then the controls below it */
@@ -2750,6 +2748,18 @@ body, #bay { background: var(--bay); }
   .nav nav { display: none; }
   .nav .theme { width: 44px; min-height: 44px; margin-left: auto; }
   .nav .active { max-width: 100%; padding: 8px 12px; }
+  .nav .active strong {
+    flex: 1 1 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    text-overflow: ellipsis;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+  }
+  .nav .active strong::-webkit-scrollbar { height: 3px; }
+  .nav .active strong::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--cobalt); }
   .foot { padding: 26px var(--edge) 30px; gap: 12px; }
   .foot-id { flex-basis: 100%; }
 }

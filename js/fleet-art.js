@@ -919,7 +919,20 @@
       antennas + doors + wins + cockpitObj.html + name + fair + beacon + wing + engs + stab;
 
     const Htot = top + F.H + .8;
-    return { svg, pivot, yTail, Htot, hc, top, D, bel, L, X, rootLE, shift, wy, C, mArm, nose: { x: L, y: nTipY } };
+    const nameCentre = ({ b777: .705, a380: .635, a320: .725, atr72: .585 })[a.id] * L;
+    const liveryName = port => port ? `<g transform="translate(${f2(nameCentre * 2)} 0) scale(-1 1)">${name}</g>` : name;
+    const textureSvg = port => {
+      const width = 4096, height = Math.round(width * D / L);
+      const bodyArt = `<path d="${fus}" fill="url(#${id('bg')})"/>` +
+        `<g clip-path="url(#${id('cp')})">${fusArt}${cylShade}${seam}</g>` +
+        antennas + doors + wins + cockpitObj.html + liveryName(port);
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 ${f2(-top)} ${f2(L)} ${f2(D)}" preserveAspectRatio="none">${defs}${bodyArt}</svg>`;
+    };
+    const finMinX = Math.min(F.rootLE, F.rootTE, F.tipLE, F.tipTE, F.fillet) * L;
+    const finMaxX = Math.max(F.rootLE, F.rootTE, F.tipLE, F.tipTE, F.fillet) * L;
+    const finHeight = F.H + .28, finWidth = finMaxX - finMinX;
+    const finTextureSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="${Math.round(1024 * finHeight / finWidth)}" viewBox="${f2(finMinX)} ${f2(-finTop)} ${f2(finWidth)} ${f2(finHeight)}" preserveAspectRatio="none">${defs}<g clip-path="url(#${id('fc')})">${tailArt}</g>${finDetails}</svg>`;
+    return { svg, liveryTextureSvg: textureSvg, finTextureSvg, finTextureBounds: { minX: finMinX, maxX: finMaxX, top, height: F.H, rootLE: rLE, rootTE: rTE, tipLE: tLE, tipTE: tTE }, pivot, yTail, Htot, hc, top, D, bel, L, X, rootLE, shift, wy, C, mArm, nose: { x: L, y: nTipY } };
   }
 
   const U = 20;

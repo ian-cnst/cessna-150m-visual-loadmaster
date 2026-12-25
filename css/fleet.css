@@ -90,7 +90,7 @@
 .fl-reset { border-color: #8C97A8; background: linear-gradient(#fff, #E1E6ED); color: var(--cobalt-deep); box-shadow: inset 0 1px 0 #fff, 0 2px 0 #98A2B1; }
 :root[data-theme="dark"] .fl-start { border-color: #06090D; background: linear-gradient(#A5382D, #7E241B); }
 :root[data-theme="dark"] .fl-reset { border-color: #06090D; background: linear-gradient(#2A2F36, #1F2328); color: #E9ECF0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 2px 0 #06090D; }
-.fl-stage { border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; overflow-y: hidden; background: #000; }
+.fl-stage { border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; background: #000; }
 #fl-sim { display: block; width: 100%; height: auto; }
 .fl-hud { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; margin: 10px 0; }
 .fl-h { padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; }
@@ -158,7 +158,6 @@
   .fl-go .fl-reset { flex: 1; }
 }
 @media (max-width: 700px) {
-  #fl-sim { min-width: 600px; }
   #fl-mac { min-width: 0; }
   .fl-manifest tbody td:nth-child(4)::before { content: "Moment (kg\00B7m) "; }
   .ftabs button { flex: 1 1 calc(50% - 8px); }

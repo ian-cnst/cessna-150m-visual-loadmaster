@@ -91,7 +91,7 @@ const LoadSheet = (() => {
         border: 1px solid #0f4c81;
         background: #0f4c81 none;
         color: #ffffff;
-        font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+        font-family: "Archivo", system-ui, -apple-system, sans-serif;
         font-size: 12.5px;
         font-weight: 600;
         line-height: 1.2;
@@ -168,7 +168,7 @@ const LoadSheet = (() => {
       .ls-sheet {
         position: relative; width: 100%; max-width: 820px; max-height: 92vh; overflow: auto;
         background: #ffffff; color: #111827; border-radius: 12px; padding: 24px 28px;
-        font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+        font-family: "Archivo", system-ui, -apple-system, sans-serif;
         box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
       }
       .ls-header {
@@ -408,10 +408,23 @@ const LoadSheet = (() => {
           'Fleet state unavailable',
           'Could not read the active airliner state from the Fleet module. No Cessna 150M fallback was used.'
         );
-      } else if (typeof AIRCRAFT !== 'undefined' && typeof load === 'function') {
-        open(AIRCRAFT.c150, load(0, 0, 0, 0, 0));
+      } else if (
+        typeof CessnaSim !== 'undefined' &&
+        CessnaSim.state &&
+        CessnaSim.state.ac &&
+        CessnaSim.state.loads
+      ) {
+        const state = CessnaSim.state;
+        open(state.ac, { ...state.loads }, {
+          mode: 'cessna',
+          rwyLen: state.rwy && state.rwy.len,
+          rwyId: state.rwy && state.rwy.id
+        });
       } else {
-        openErrorState('Aircraft data unavailable', 'No aircraft definition is loaded.');
+        openErrorState(
+          'Cessna state unavailable',
+          'Could not read the active Cessna load. No empty-aircraft fallback was used.'
+        );
       }
     });
   }

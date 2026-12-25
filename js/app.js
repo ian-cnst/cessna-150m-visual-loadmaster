@@ -21,7 +21,7 @@
     if (from === 'fuel' || to === 'fuel') return say('Fuel cannot be exchanged with payload zones.');
     const n = Math.max(0, Math.min(lbs || 0, loads[from]));
     loads[from] -= n; loads[to] += n; render();
-    say(n < lbs ? `Moved ${SimUI.Wl(n).main}. Limited by the weight available in ${name(from)}.` : `Moved ${SimUI.Wl(n).main} from ${name(from)} to${name(to)}.`);
+    say(n < lbs ? `Moved ${SimUI.Wl(n).main}. Limited by the weight available in ${name(from)}.` : `Moved ${SimUI.Wl(n).main} from ${name(from)} to ${name(to)}.`);
   }
   const ui = Interaction.init({
     weight: id => loads[id],
@@ -40,13 +40,10 @@
   document.querySelector('.tests').addEventListener('click', e => {
     const t = e.target.dataset.test; if (!t) return;
     Object.assign(ac, SAMPLE);
-    const isTest2 = t === '2';
     const isTest4 = t === 'fwd';
     if (isTest4) Object.assign(ac, ac.fwdEmpty);
-    const TEST_KEYS = { 1: 'nominal', 2: 'fwd', 3: 'aft', over: 'over' };
-    const preset = isTest2
-      ? load(170, 0, 0, 0, 60)
-      : (ac.tests[TEST_KEYS[t]] || ac.tests[t]);
+    const TEST_KEYS = { 1: 'nominal', 2: 'partial', 3: 'aft', over: 'over' };
+    const preset = ac.tests[TEST_KEYS[t] || t] || load(0, 0, 0, 0, 0);
     loads = t === 'reset' ? load(0, 0, 0, 0, 0) : { ...preset };
     say(t === 'reset'
       ? 'Payload and fuel cleared. Handbook empty weight restored.'

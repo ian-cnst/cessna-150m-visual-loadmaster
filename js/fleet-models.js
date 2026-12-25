@@ -108,6 +108,11 @@ const FleetModels = (() => {
   const poly = (g, pts, fill) => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fillStyle = fill; g.fill(); };
 
   const TW = 4096, TH = 1024;
+  const AIRFRAME_ART = {};
+  function airframeArt(id) {
+    if (!AIRFRAME_ART[id]) AIRFRAME_ART[id] = FleetArt.plane(Fleet.FLEET[id], `fleet3d-${id}`);
+    return AIRFRAME_ART[id];
+  }
   /* One fuselage side (port); the starboard copy is the same art turned half a turn, so text reads correctly from both sides. */
   function windowsRow(g, s, cyc, y, x0, x1, step, w, h, col) {
     g.fillStyle = col; const pxm = TW / s.L;
@@ -173,18 +178,40 @@ const FleetModels = (() => {
     }
   };
   function fuselageTexture(id, s) {
-    const cv = canvas(TW, TH), g = cv.getContext('2d');
-    const C = { b777: [COL(id).body, '#C9CED6'], a320: [COL(id).body, '#C3C8D0'], a380: [COL(id).body, '#CFC8B8'], atr72: [COL(id).body, COL(id).body] }[id];
-    g.fillStyle = C[0]; g.fillRect(0, 0, TW, TH);
-    // belly shading around the bottom (v = 0.5)
-    const gr = g.createLinearGradient(0, 330, 0, 700); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.42, C[1] + '00'); gr.addColorStop(0.58, C[1]); gr.addColorStop(1, C[1]);
-    if (id !== 'atr72') { g.fillStyle = gr; g.fillRect(0, 330, TW, 372); }
-    // side art: port at v = 0.25 (y = 256); starboard is the same art turned half a turn, centred on v = 0.75 (y = 768)
-    g.starboard = false; g.save(); ART[id](g, s, 256, 1); g.restore();
-    g.starboard = true; g.save(); g.setTransform(1, 0, 0, -1, 0, 1024); ART[id](g, s, 256, -1); g.restore(); g.starboard = false;
-    // panel lines (hairlines, every 3.4 m) and a subtle top shadow
-    g.strokeStyle = 'rgba(80,90,105,.16)'; g.lineWidth = 2; const pxm = TW / s.L; for (let x = 4; x < s.L; x += 3.4) { g.beginPath(); g.moveTo(x * pxm, 0); g.lineTo(x * pxm, TH); g.stroke(); }
-    return tex(cv, 16);
+    const art = airframeArt(id), cv = canvas(TW, TH), ctx = cv.getContext('2d');
+    ctx.fillStyle = COL(id).body; ctx.fillRect(0, 0, TW, TH);
+    const texture = tex(cv, 16), sourceHeight = Math.round(TW * art.D / art.L), sources = new Array(2);
+    const finish = () => {
+      if (!sources[0] || !sources[1]) return;
+      const images = sources.map(source => source.ctx.getImageData(0, 0, TW, sourceHeight).data);
+      const out = ctx.getImageData(0, 0, TW, TH), dst = out.data, yMap = new Float32Array(TH), sideMap = new Uint8Array(TH);
+      for (let y = 0; y < TH; y++) {
+        const angle = y / TH * TAU, c = Math.cos(angle);
+        yMap[y] = Math.sign(c) * Math.pow(Math.abs(c), 2 / s.n);
+        sideMap[y] = angle < Math.PI ? 0 : 1;
+      }
+      for (let x = 0; x < TW; x++) {
+        const x3d = x / TW * s.L, sx = Math.min(TW - 1, TW - 1 - x);
+        const scale = s.R * s.hr * radScale(s, x3d) / (art.D / 2);
+        for (let y = 0; y < TH; y++) {
+          const row = clamp(Math.floor((0.5 - yMap[y] * scale * 0.5) * sourceHeight), 0, sourceHeight - 1);
+          const src = (row * TW + sx) * 4, dstI = (y * TW + x) * 4, image = images[sideMap[y]], alpha = image[src + 3] / 255;
+          if (!alpha) continue;
+          dst[dstI] = image[src] * alpha + dst[dstI] * (1 - alpha);
+          dst[dstI + 1] = image[src + 1] * alpha + dst[dstI + 1] * (1 - alpha);
+          dst[dstI + 2] = image[src + 2] * alpha + dst[dstI + 2] * (1 - alpha);
+          dst[dstI + 3] = 255;
+        }
+      }
+      ctx.putImageData(out, 0, 0); texture.needsUpdate = true;
+    };
+    ['port', 'starboard'].forEach((side, index) => {
+      const source = canvas(TW, sourceHeight), sourceCtx = source.getContext('2d', { willReadFrequently: true }), image = new Image();
+      image.onload = () => { sourceCtx.drawImage(image, 0, 0, TW, sourceHeight); sources[index] = { ctx: sourceCtx }; finish(); };
+      image.onerror = () => console.error(`Could not build ${side} 3D livery texture for ${id}.`);
+      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(art.liveryTextureSvg(side === 'port'))}`;
+    });
+    return texture;
   }
 
   /* fin art: u runs from the leading edge to the trailing edge, v from the root to the tip */
@@ -192,6 +219,43 @@ const FleetModels = (() => {
     const W = 512, H = 512, cv = canvas(W, H), g = cv.getContext('2d'), k = COL(id);
     g.fillStyle = k.tail; g.fillRect(0, 0, W, H);
     return tex(cv, 8);
+  }
+  function tailMarkTexture(id) {
+    const art = airframeArt(id), bounds = art.finTextureBounds, width = 1024;
+    const height = Math.round(width * (bounds.height + 0.28) / (bounds.maxX - bounds.minX));
+    const cv = canvas(width, height), texture = new T.CanvasTexture(cv), image = new Image();
+    texture.anisotropy = 8; texture.encoding = T.sRGBEncoding;
+    image.onload = () => { cv.getContext('2d').drawImage(image, 0, 0, width, height); texture.needsUpdate = true; };
+    image.onerror = () => console.error(`Could not build 3D tail livery texture for ${id}.`);
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(art.finTextureSvg)}`;
+    return texture;
+  }
+  function tailMarkGeometry(fn, bounds, fy0, side) {
+    const chordSteps = 36, spanSteps = 28, positions = [], uv = [], indices = [];
+    const imageWidth = bounds.maxX - bounds.minX, imageHeight = bounds.height + 0.28;
+    const t = Math.tan(fn.sweep * Math.PI / 180);
+    const thicknessAt = u => 5 * fn.t * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1015 * u ** 4) * (side > 0 ? 0.78 : -0.92);
+    for (let j = 0; j <= spanSteps; j++) {
+      const v = j / spanSteps, chord = fn.sec[0][1] + (fn.sec[fn.sec.length - 1][1] - fn.sec[0][1]) * v;
+      const sourceLE = bounds.rootLE + (bounds.tipLE - bounds.rootLE) * v;
+      const sourceTE = bounds.rootTE + (bounds.tipTE - bounds.rootTE) * v;
+      const sourceY = bounds.top - 0.06 + (bounds.height + 0.06) * v;
+      for (let i = 0; i <= chordSteps; i++) {
+        const u = i / chordSteps, sourceX = sourceLE + (sourceTE - sourceLE) * u;
+        positions.push(fn.x + t * fn.h * v + chord * u, fy0 + fn.h * v, thicknessAt(u) * chord + side * 0.02);
+        uv.push((sourceX - bounds.minX) / imageWidth, (sourceY - bounds.top + 0.28) / imageHeight);
+      }
+    }
+    for (let j = 0; j < spanSteps; j++) for (let i = 0; i < chordSteps; i++) {
+      const a = j * (chordSteps + 1) + i, b = a + chordSteps + 1;
+      indices.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
   }
   /* faint control-surface lines on a wing (u chordwise, v spanwise) */
   function wingTexture(light) {
@@ -216,41 +280,45 @@ const FleetModels = (() => {
   function mats(id, s) {
     if (M[id]) return M[id];
     const body = new T.MeshStandardMaterial({ map: fuselageTexture(id, s), roughness: 0.34, metalness: 0.06, side: T.DoubleSide, transparent: true, depthWrite: false });
-    ghostSkin(body, s, COL(id).body);
+    ghostSkin(body, s, COL(id).body, id);
     const wl = { b777: '#EEF0F2', a320: '#EDEFF2', a380: '#EBE6DA', atr72: '#F1F2F0' }[id];
     const wing = new T.MeshStandardMaterial({ map: wingTexture(wl), roughness: 0.45, metalness: 0.05, side: T.DoubleSide });
     const fin = new T.MeshStandardMaterial({ map: finTexture(id), roughness: 0.38, metalness: 0.04, side: T.DoubleSide });
     const plain = id === 'a380' ? '#EFEBE0' : '#F3F4F6';
     return M[id] = {
       body, wing, fin,
-      stab: new T.MeshStandardMaterial({ color: plain, roughness: 0.42, side: T.DoubleSide }),
+      stab: new T.MeshStandardMaterial({ map: wingTexture(plain), roughness: 0.42, side: T.DoubleSide }),
       nac: new T.MeshStandardMaterial({ color: id === 'atr72' ? '#F5F6F4' : '#F2F3F5', roughness: 0.3, metalness: 0.12, side: T.DoubleSide }),
       dark: new T.MeshStandardMaterial({ color: '#1B2027', roughness: 0.7, metalness: 0.2, side: T.DoubleSide }),
       metal: new T.MeshStandardMaterial({ color: '#8E97A3', roughness: 0.35, metalness: 0.75 }),
       chrome: new T.MeshStandardMaterial({ color: '#C7CDD6', roughness: 0.25, metalness: 0.85 }),
       tyre: new T.MeshStandardMaterial({ color: '#16191D', roughness: 0.9 }),
       hub: new T.MeshStandardMaterial({ color: '#B9C0C9', roughness: 0.4, metalness: 0.6 }),
-      fair: new T.MeshStandardMaterial({ color: id === 'a380' ? '#CFC9BB' : '#D3D7DD', roughness: 0.5 }),
-      glass: new T.MeshStandardMaterial({ color: '#10161E', roughness: 0.12, metalness: 0.5 })
+      fair: new T.MeshStandardMaterial({ color: COL(id).body, roughness: 0.46 }),
+      glass: new T.MeshStandardMaterial({ color: '#10161E', roughness: 0.12, metalness: 0.5 }),
+      tailMark: new T.MeshBasicMaterial({ map: tailMarkTexture(id), transparent: true, side: T.DoubleSide, depthWrite: false, toneMapped: false })
     };
   }
   /* The fuselage skin between the flight deck and the aft holds is part see-through, so the cabin structure shows inside the aircraft with correct
      depth while the aircraft body (plain panels, livery, rim) stays readable. The nose and tail cone stay solid. The livery (name, stripes, windows,
      doors) is held at a medium density so it never hides the payload, which is drawn on top by the 3D view like the Cessna's. */
-  function ghostSkin(mat, s, bodyHex) {
-    const L = s.L, u = { uGhost: { value: new T.Vector4(0.03 * L, 0.062 * L, 0.835 * L, 0.915 * L) }, uAlpha: { value: 0.2 }, uBody: { value: new T.Color(bodyHex).convertSRGBToLinear() } };
+  function ghostSkin(mat, s, bodyHex, id) {
+    const L = s.L, cockpit = id === 'atr72' ? new T.Vector2(0.025 * L, 0.12 * L) : new T.Vector2(L + 1, L + 2);
+    const u = { uGhost: { value: new T.Vector4(0.03 * L, 0.062 * L, 0.835 * L, 0.915 * L) }, uAlpha: { value: 0.42 }, uBody: { value: new T.Color(bodyHex).convertSRGBToLinear() }, uCockpit: { value: cockpit } };
     mat.userData.ghost = u;
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, u);
       sh.vertexShader = 'varying float vGx;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGx = position.x;');
-      sh.fragmentShader = 'varying float vGx; uniform vec4 uGhost; uniform float uAlpha; uniform vec3 uBody;\n' + sh.fragmentShader
-        .replace('#include <map_fragment>', '#include <map_fragment>\n float paintMk = length(diffuseColor.rgb - uBody); if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.80, 0.83, 0.88);')
+      sh.fragmentShader = 'varying float vGx; uniform vec4 uGhost; uniform float uAlpha; uniform vec3 uBody; uniform vec2 uCockpit;\n' + sh.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\n float paintMk = length(diffuseColor.rgb - uBody); float glassMk = 1.0 - smoothstep(0.03, 0.22, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))); if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.80, 0.83, 0.88);')
         .replace('#include <dithering_fragment>', `#include <dithering_fragment>
           float gz = smoothstep(uGhost.x, uGhost.y, vGx) * (1.0 - smoothstep(uGhost.z, uGhost.w, vGx));
           float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);
           float ga = gl_FrontFacing ? clamp(uAlpha + fr * 0.4, 0.0, 1.0) : 0.3;
           if (gl_FrontFacing) ga = max(ga, smoothstep(0.03, 0.2, paintMk) * 0.62);
-          gl_FragColor.a = mix(1.0, ga, gz);`);
+          float skinAlpha = mix(1.0, ga, gz);
+          float cockpitX = smoothstep(uCockpit.x, uCockpit.x + 0.15, vGx) * (1.0 - smoothstep(uCockpit.y - 0.15, uCockpit.y, vGx));
+          gl_FragColor.a = mix(skinAlpha, min(skinAlpha, 0.28), cockpitX * glassMk);`);
     };
     mat.customProgramCacheKey = () => 'ghostSkin2';
   }
@@ -263,6 +331,13 @@ const FleetModels = (() => {
       const geo = new T.LatheGeometry(pts, 32); geo.rotateZ(-Math.PI / 2); const mesh = new T.Mesh(geo, m.nac); mesh.scale.set(1, 1.12, 1); g.add(mesh);
       const sp = new T.Mesh(new T.SphereGeometry(r * 0.3, 20, 14, 0, TAU, 0, Math.PI / 2), m.chrome); sp.rotation.z = Math.PI / 2; sp.position.x = -0.16; sp.scale.set(1.3, 1, 1); g.add(sp);
       const chin = new T.Mesh(new T.BoxGeometry(L * 0.3, r * 0.5, r * 1.05), m.nac); chin.position.set(L * 0.17, -r * 0.75, 0); g.add(chin);
+      const exhaustR = r * 0.16, exhaustY = -r * 0.36;
+      const stack = new T.Mesh(new T.CylinderGeometry(exhaustR * 0.78, exhaustR, L * 0.09, 20, 1, true), m.metal);
+      stack.rotation.z = -Math.PI / 2; stack.position.set(L * 0.945, exhaustY, 0); g.add(stack);
+      const lip = new T.Mesh(new T.TorusGeometry(exhaustR * 0.76, exhaustR * 0.08, 8, 20), m.chrome);
+      lip.rotation.y = Math.PI / 2; lip.position.set(L * 0.993, exhaustY, 0); g.add(lip);
+      const outlet = new T.Mesh(new T.CircleGeometry(exhaustR * 0.65, 20), m.dark);
+      outlet.rotation.y = Math.PI / 2; outlet.position.set(L * 0.994, exhaustY, 0); g.add(outlet);
       return g;
     }
     // turbofan: inlet lip, fan face, bulging cowl, tapering aft cowl, then the core nozzle and plug
@@ -270,13 +345,24 @@ const FleetModels = (() => {
     const out = prof.map(p => new T.Vector2(p[1] * r, p[0] * L));
     const geo = new T.LatheGeometry(out, 44); geo.rotateZ(-Math.PI / 2);
     g.add(new T.Mesh(geo, m.nac));
+    const lip = new T.Mesh(new T.TorusGeometry(r * 0.91, r * 0.055, 12, 48), m.chrome);
+    lip.rotation.y = Math.PI / 2; lip.position.x = L * 0.025; g.add(lip);
     // inner intake wall, fan disc and spinner
     const inner = new T.Mesh(new T.CylinderGeometry(r * 0.83, r * 0.78, L * 0.2, 40, 1, true), m.dark); inner.rotation.z = Math.PI / 2; inner.position.x = L * 0.1; g.add(inner);
     const fan = new T.Mesh(new T.CircleGeometry(r * 0.8, 40), m.dark); fan.rotation.y = -Math.PI / 2; fan.position.x = L * 0.2; g.add(fan);
     for (let k = 0; k < 18; k++) { const b = new T.Mesh(new T.BoxGeometry(0.03, r * 0.62, r * 0.12), m.metal); b.position.x = L * 0.205; b.rotation.x = k / 18 * TAU; b.translateY(r * 0.42); b.rotateZ(0.0); g.add(b); }
     const cone = new T.Mesh(new T.ConeGeometry(r * 0.2, r * 0.45, 24), m.chrome); cone.rotation.z = Math.PI / 2; cone.position.x = L * 0.2 - r * 0.2; g.add(cone);
-    const nozzle = new T.Mesh(new T.CylinderGeometry(r * e.core * 0.62, r * e.core * 0.5, L * 0.3, 32, 1, true), m.metal); nozzle.rotation.z = Math.PI / 2; nozzle.position.x = L * 0.98; g.add(nozzle);
-    const plug = new T.Mesh(new T.ConeGeometry(r * 0.3, L * 0.26, 24), m.metal); plug.rotation.z = -Math.PI / 2; plug.position.x = L * 1.04; g.add(plug);
+    const nozzleLength = L * 0.12;
+    const nozzle = new T.Mesh(new T.CylinderGeometry(r * 0.43, r * 0.56, nozzleLength, 40, 1, true), m.metal);
+    nozzle.rotation.z = -Math.PI / 2; nozzle.position.x = L * 0.97; g.add(nozzle);
+    const liner = new T.Mesh(new T.CylinderGeometry(r * 0.36, r * 0.48, nozzleLength * 0.92, 40, 1, true), m.dark);
+    liner.rotation.z = -Math.PI / 2; liner.position.x = L * 0.97; g.add(liner);
+    const nozzleLip = new T.Mesh(new T.TorusGeometry(r * 0.43, r * 0.045, 10, 40), m.chrome);
+    nozzleLip.rotation.y = Math.PI / 2; nozzleLip.position.x = L * 1.03; g.add(nozzleLip);
+    const outlet = new T.Mesh(new T.CircleGeometry(r * 0.36, 40), m.dark);
+    outlet.rotation.y = Math.PI / 2; outlet.position.x = L * 1.031; g.add(outlet);
+    const plug = new T.Mesh(new T.ConeGeometry(r * 0.15, L * 0.11, 24), m.metal);
+    plug.rotation.z = -Math.PI / 2; plug.position.x = L * 0.995; g.add(plug);
     return g;
   }
   function wheelSet(n, r, w, m) {
@@ -291,37 +377,43 @@ const FleetModels = (() => {
     const d = new T.Vector3().subVectors(b, a), len = d.length(), m = new T.Mesh(new T.CylinderGeometry(r, r, len, 14), mat);
     m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); return m;
   }
-  function mainGear(spec, belly, m) {
+  function mainGear(spec, mountY, m) {
     const g = new T.Group(), n = spec.wheels, r = spec.r, w = spec.w;
-    const axle = r, top = belly;
-    // oleo, bogie beam and wheels in rows of two (or one for 4-wheel / 6-wheel bogies)
-    g.add(strut(new T.Vector3(0, top, 0), new T.Vector3(0, axle + 0.55, 0), 0.13 * (r / 0.7), m.chrome));
-    g.add(strut(new T.Vector3(0, top - 0.2, 0.0), new T.Vector3(0, axle + 0.9, 0.0), 0.2 * (r / 0.7), m.metal));
-    const rows = n >= 4 ? n / 2 : 1, wl = rows * 2 * r * 1.12, pairsZ = n === 2 ? 1 : 2;
-    const beam = new T.Mesh(new T.BoxGeometry(rows === 1 ? 0.24 : rows * 2 * r * 1.05, 0.2 * (r / 0.7), 0.26 * (r / 0.7)), m.metal); beam.position.set(0, axle + 0.38, 0); g.add(beam);
-    const pivot = new T.Mesh(new T.CylinderGeometry(0.1, 0.1, 0.9, 12), m.chrome); pivot.rotation.x = Math.PI / 2; pivot.position.set(0, axle + 0.4, 0); g.add(pivot);
-    const gap = w * 1.25;
-    for (let i = 0; i < rows; i++) for (let k = 0; k < (n === 2 ? 2 : 2); k++) {
-      const x = rows === 1 ? 0 : (i - (rows - 1) / 2) * 2 * r * 1.12, z = (k - 0.5) * (w + gap * 0.45);
+    const axle = r, rows = n >= 4 ? n / 2 : 1, rowSpacing = 2 * r * 1.12;
+    const beamY = axle + r * 0.78, beamLength = rows === 1 ? r * 0.9 : (rows - 1) * rowSpacing + 2 * r * 1.25;
+    g.add(strut(new T.Vector3(0, mountY, 0), new T.Vector3(0, beamY, 0), 0.13 * (r / 0.7), m.chrome));
+    g.add(strut(new T.Vector3(-r * 0.8, mountY - r * 0.35, 0), new T.Vector3(0, beamY, 0), 0.11 * (r / 0.7), m.metal));
+    const beam = new T.Mesh(new T.BoxGeometry(beamLength, r * 0.24, w * 0.18), m.metal);
+    beam.position.set(0, beamY, 0); g.add(beam);
+    const wheelGap = w * 0.4, pairOffset = (w + wheelGap * 0.45) / 2;
+    for (let i = 0; i < rows; i++) {
+      const x = rows === 1 ? 0 : (i - (rows - 1) / 2) * rowSpacing;
+      g.add(strut(new T.Vector3(x, axle, 0), new T.Vector3(x, beamY, 0), 0.07 * (r / 0.7), m.chrome));
+      const pivot = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, pairOffset * 2 + w, 12), m.chrome);
+      pivot.rotation.x = Math.PI / 2; pivot.position.set(x, axle, 0); g.add(pivot);
+      for (let k = 0; k < 2; k++) {
+      const z = (k - 0.5) * pairOffset * 2;
       const t = new T.Mesh(new T.CylinderGeometry(r, r, w, 36), m.tyre); t.rotation.x = Math.PI / 2; t.position.set(x, axle, z); g.add(t);
       const h = new T.Mesh(new T.CylinderGeometry(r * 0.58, r * 0.58, w * 1.06, 26), m.hub); h.rotation.x = Math.PI / 2; h.position.set(x, axle, z); g.add(h);
       const cap = new T.Mesh(new T.CylinderGeometry(r * 0.25, r * 0.25, w * 1.12, 16), m.metal); cap.rotation.x = Math.PI / 2; cap.position.set(x, axle, z); g.add(cap);
+      }
     }
-    // the axle runs through each wheel pair
-    for (let i = 0; i < rows; i++) { const x = rows === 1 ? 0 : (i - (rows - 1) / 2) * 2 * r * 1.12; const ax = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, w * 2.6, 10), m.metal); ax.rotation.x = Math.PI / 2; ax.position.set(x, axle, 0); g.add(ax); }
     return g;
   }
-  function noseGear(spec, belly, m) {
+  function noseGear(spec, mountY, m) {
     const g = new T.Group(), r = spec.r, w = spec.w;
-    g.add(strut(new T.Vector3(0, belly, 0), new T.Vector3(0, r + 0.25, 0), 0.07 * (r / 0.5 + 0.4), m.chrome));
-    g.add(strut(new T.Vector3(0, belly - 0.1, 0), new T.Vector3(0, r + 0.9, 0), 0.11 * (r / 0.5 + 0.4), m.metal));
+    const beamY = r + 0.14;
+    g.add(strut(new T.Vector3(0, mountY, 0), new T.Vector3(0, beamY, 0), 0.075 * (r / 0.5 + 0.4), m.chrome));
+    g.add(strut(new T.Vector3(-r * 0.65, mountY - r * 0.35, 0), new T.Vector3(0, beamY, 0), 0.06 * (r / 0.5 + 0.4), m.metal));
+    const beam = new T.Mesh(new T.BoxGeometry(r * 0.65, 0.12, w * 0.35), m.metal);
+    beam.position.set(0, beamY, 0); g.add(beam);
     for (let k = 0; k < 2; k++) {
-      const z = (k - 0.5) * (w * 1.5), t = new T.Mesh(new T.CylinderGeometry(r, r, w, 30), m.tyre); t.rotation.x = Math.PI / 2; t.position.set(0, r, z); g.add(t);
+      const z = (k - 0.5) * (w * 1.25), t = new T.Mesh(new T.CylinderGeometry(r, r, w, 30), m.tyre); t.rotation.x = Math.PI / 2; t.position.set(0, r, z); g.add(t);
       const h = new T.Mesh(new T.CylinderGeometry(r * 0.55, r * 0.55, w * 1.06, 22), m.hub); h.rotation.x = Math.PI / 2; h.position.set(0, r, z); g.add(h);
     }
-    const ax = new T.Mesh(new T.CylinderGeometry(0.04, 0.04, w * 3.3, 8), m.metal); ax.rotation.x = Math.PI / 2; ax.position.set(0, r, 0); g.add(ax);
+    const ax = new T.Mesh(new T.CylinderGeometry(0.045, 0.045, w * 2.5, 10), m.chrome); ax.rotation.x = Math.PI / 2; ax.position.set(0, r, 0); g.add(ax);
     // taxi light and a small door
-    const door = new T.Mesh(new T.BoxGeometry(r * 1.6, 0.04, r * 1.2), m.fair); door.position.set(-r * 0.9, belly - 0.02, 0); g.add(door);
+    const door = new T.Mesh(new T.BoxGeometry(r * 1.6, 0.04, r * 1.2), m.fair); door.position.set(-r * 0.9, mountY - 0.02, 0); g.add(door);
     return g;
   }
   function propeller(e, m) {
@@ -344,9 +436,15 @@ const FleetModels = (() => {
     const fus = new T.Mesh(fuselageGeo(s), m.body); fus.castShadow = true; grp.add(fus);
     const top = x => ctrY(s, x) + s.R * s.hr * radScale(s, x), bot = x => ctrY(s, x) - s.R * s.hr * radScale(s, x);
 
-    // radome tip and tail cone cap
-    const nose = new T.Mesh(new T.SphereGeometry(s.R * 0.09, 14, 10), m.dark); nose.position.set(0.03, ctrY(s, 0) + 0.02, 0); grp.add(nose);
-    const apu = new T.Mesh(new T.ConeGeometry(s.R * 0.14, s.R * 0.55, 18), m.metal); apu.rotation.z = -Math.PI / 2; apu.position.set(s.L + s.R * 0.2, ctrY(s, s.L), 0); grp.add(apu);
+    // radome tip and flush APU exhaust outlet
+    const nose = new T.Mesh(new T.SphereGeometry(s.R * 0.075, 18, 12), m.fair); nose.position.set(0.02, ctrY(s, 0) + 0.02, 0); grp.add(nose);
+    const apuRadius = s.R * radScale(s, s.L) * 0.82, apuX = s.L + 0.012, apuY = ctrY(s, s.L);
+    const apuLip = new T.Mesh(new T.TorusGeometry(apuRadius * 0.86, apuRadius * 0.1, 10, 28), m.chrome);
+    apuLip.rotation.y = Math.PI / 2; apuLip.position.set(apuX, apuY, 0); grp.add(apuLip);
+    const apuInnerLip = new T.Mesh(new T.TorusGeometry(apuRadius * 0.58, apuRadius * 0.06, 8, 28), m.metal);
+    apuInnerLip.rotation.y = Math.PI / 2; apuInnerLip.position.set(apuX + 0.004, apuY, 0); grp.add(apuInnerLip);
+    const apuExit = new T.Mesh(new T.CircleGeometry(apuRadius * 0.7, 28), m.dark);
+    apuExit.rotation.y = Math.PI / 2; apuExit.position.set(apuX + 0.002, apuY, 0); grp.add(apuExit);
 
     // wings
     const w = s.wing;
@@ -367,8 +465,8 @@ const FleetModels = (() => {
       }
     });
     // belly fairing at the wing root
-    const f = w.fair, fair = new T.Mesh(new T.SphereGeometry(1, 28, 18), m.fair); fair.scale.set(f[0] / 2, f[1], f[2]); fair.position.set(w.x + f[0] * 0.5, w.y - 0.35 * f[1] - (w.high ? -0.2 : 0.1), 0); if (!w.high) grp.add(fair);
-    if (w.high) { const hf = new T.Mesh(new T.SphereGeometry(1, 28, 14), m.body); hf.scale.set(2.5, 0.48, 1.45); hf.position.set(w.x + 1.9, s.cy + s.R * 0.88, 0); grp.add(hf); }
+    const f = w.fair, fair = new T.Mesh(new T.SphereGeometry(1, 32, 20), m.fair); fair.scale.set(f[0] * 0.56, f[1] * 0.62, f[2] * 1.02); fair.position.set(w.x + f[0] * 0.5, w.y - 0.35 * f[1] - (w.high ? -0.2 : 0.1), 0); if (!w.high) grp.add(fair);
+    if (w.high) { const hf = new T.Mesh(new T.SphereGeometry(1, 32, 18), m.fair); hf.scale.set(2.5, 0.48, 1.45); hf.position.set(w.x + 1.9, s.cy + s.R * 0.88, 0); grp.add(hf); }
 
     // horizontal tail and fin
     const h = s.htail, hx = h.x, hy = h.tee ? top(s.fin.x + 4.2) + s.fin.h - 0.6 : ctrY(s, hx + 3) + 0.1;
@@ -376,9 +474,22 @@ const FleetModels = (() => {
     if (h.tee) { /* centre box joining the two halves on top of the fin */ const bx = new T.Mesh(new T.BoxGeometry(h.sec[0][1] * 0.7, 0.28, 0.9), m.stab); bx.position.set(hx + h.sec[0][1] * 0.35, hy, 0); grp.add(bx); }
     const fn = s.fin, fy0 = top(fn.x + 3) - 0.55, fsecs = [];
     let xle = fn.x; fn.sec.forEach((q, i) => { if (i) xle += Math.tan(fn.sweep * Math.PI / 180) * (q[0] - fn.sec[i - 1][0]); fsecs.push({ z: q[0], x: xle, y: 0, c: q[1], t: fn.t }); });
+    const dorsal = new T.Mesh(new T.SphereGeometry(1, 32, 20), m.fair);
+    dorsal.scale.set(fn.sec[0][1] * 0.52, 0.48, s.R * 0.72);
+    dorsal.position.set(fn.x + fn.sec[0][1] * 0.52, fy0 - 0.08, 0); grp.add(dorsal);
     const fg = loft(fsecs); fg.applyMatrix4(new T.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1));
     // flip texture coordinates so v runs root -> tip along +Y and u leading -> trailing edge
     const fin = new T.Mesh(fg, m.fin); fin.position.y = fy0; fin.castShadow = true; grp.add(fin);
+    const bounds = airframeArt(id).finTextureBounds;
+    [-1, 1].forEach(side => {
+      const badge = new T.Mesh(tailMarkGeometry(fn, bounds, fy0, side), m.tailMark);
+      badge.renderOrder = 2; grp.add(badge);
+    });
+    [-1, 1].forEach(side => {
+      const points = fsecs.map(q => new T.Vector3(q.x + q.c * 0.78, fy0 + q.z, side * Math.max(0.02, q.c * fn.t * 0.09)));
+      const rudder = new T.Line(new T.BufferGeometry().setFromPoints(points), new T.LineBasicMaterial({ color: 0x68727E, transparent: true, opacity: 0.45 }));
+      grp.add(rudder);
+    });
     // dorsal fillet + tail light
     const tl = new T.Mesh(new T.SphereGeometry(0.1, 8, 6), new T.MeshBasicMaterial({ color: 0xffffff })); tl.position.set(s.L + 0.1, ctrY(s, s.L), 0); grp.add(tl);
 
@@ -402,7 +513,20 @@ const FleetModels = (() => {
     // landing gear (down, on the ground)
     const gr = s.gear, bellyAt = x => bot(x) + 0.12;
     const ng = noseGear(gr.nose, bellyAt(gr.nose.x), m); ng.position.x = gr.nose.x; grp.add(ng);
-    gr.main.forEach(q => { const mg = mainGear(q, q.nac ? 3.05 : bellyAt(q.x) + (id === 'b777' || id === 'a380' ? 0.35 : 0.2), m); mg.position.set(q.x, 0, q.y); grp.add(mg); });
+    gr.main.forEach(q => {
+      let mountY;
+      if (q.nac) {
+        const engine = s.eng.find(e => e.prop && Math.abs(e.y - Math.abs(q.y)) < 0.1);
+        mountY = engine ? engine.z - engine.D * 0.46 : bellyAt(q.x);
+      } else if (Math.abs(q.y) > s.R * 0.75) {
+        const at = wingAt(id, Math.abs(q.y));
+        mountY = at.y - at.t * at.c * 0.1;
+      } else {
+        mountY = bellyAt(q.x) + 0.04;
+      }
+      const mg = mainGear(q, mountY, m);
+      mg.position.set(q.x, 0, q.y); grp.add(mg);
+    });
 
     grp.traverse(o => { if (o.isMesh && o.material && o.material.map) o.material.map.needsUpdate = true; });
     return { group: grp, spec: s, props, ctrY: x => ctrY(s, x), top, bot, noseGear: ng };

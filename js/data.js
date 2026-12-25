@@ -20,7 +20,8 @@ const AIRCRAFT = {
     fwdEmpty: { bew: 1150, bewCg: 30 },
     tests: {
       nominal: load(170, 170, 0, 0, 135),
-      fwd: load(240, 120, 0, 0, 0),
+      partial: load(170, 0, 0, 0, 60),
+      fwd: load(170, 0, 0, 0, 0),
       aft: load(120, 0, 0, 150, 30),
       over: load(200, 200, 130, 50, 135)
     },

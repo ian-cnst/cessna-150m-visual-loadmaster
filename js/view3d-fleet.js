@@ -212,7 +212,7 @@ const View3DFleet = (() => {
       if (l.kind === 'cargo') { zn.extra = bags(l, ac.id); iair.add(zn.extra); }
       zones[z.id] = zn;
     });
-    const intr = interior(ac, mod, lay, zones); air.add(intr); iair.add(intr.userData.crew);   // cabin structure stays inside the skin; the crew show through it like the Cessna's
+    const intr = interior(ac, mod, lay, zones); air.add(intr); air.add(intr.userData.crew);   // keep cockpit crew behind the exterior glazing
     // CG envelope rails under the belly, limit caps and cross bars, live CG slice and plumb line (same parts as the Cessna view)
     const rails = [], caps = [], railZ = Math.min(4, s.R * 0.9), mk = (c, o) => new T.MeshBasicMaterial(Object.assign({ color: c }, o || {}));
     const dash = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(-4, REF_Y, 0), new T.Vector3(s.L + 4, REF_Y, 0)]), new T.LineDashedMaterial({ color: 0x0F4C81, dashSize: 1.0, gapSize: 0.5 })); dash.computeLineDistances(); air.add(dash);
@@ -235,23 +235,17 @@ const View3DFleet = (() => {
   }
 
   /* ---------------- environment ---------------- */
-  function asphalt() {
-    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#3B4656'; g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 2600; i++) { const v = 40 + Math.random() * 40; g.fillStyle = `rgba(${v},${v + 6},${v + 14},${0.25 + Math.random() * 0.3})`; g.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1 + Math.random() * 2); }
-    const t = new T.CanvasTexture(c); if (T.sRGBEncoding) t.encoding = T.sRGBEncoding; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(120, 12); return t;
-  }
   function buildEnv() {
     if (envGroup) { scene.remove(envGroup); dispose(envGroup); }
     envGroup = new T.Group(); todKey = (window.FleetScene && FleetScene.tod) || 'day';
     const world = Env3D.build(T, { tod: todKey, k: 1, rw: HALF }); envGroup.add(world.group);
-    const rw = new T.Mesh(new T.PlaneGeometry(1500, RW), new T.MeshStandardMaterial({ map: asphalt(), roughness: 0.9 })); rw.rotation.x = -Math.PI / 2; rw.receiveShadow = true; envGroup.add(rw);
-    envGroup.add(Env3D.runwayMarks(T, HALF / 14, world.night, 1400));
     scene.add(envGroup);
     if (scene.background && scene.background.dispose) scene.background.dispose();
-    scene.background = world.bg; scene.fog = new T.Fog(world.fog, 260, 2400);
-    const day = world.hemi[2] / 1.05;
-    hemi.color.setHex(world.hemi[0]); hemi.groundColor.setHex(world.hemi[1]); hemi.intensity = 0.62 * day;
-    sun.color.setHex(world.sun[0]); sun.intensity = 1.2 * (world.sun[1] / 1.05); fill.color.setHex(world.fill[0]); fill.intensity = world.fill[1] * 1.3;
+    scene.background = world.bg; scene.fog = new T.Fog(world.fog, 160, 3600);
+    const lightScale = (parseInt(T.REVISION, 10) || 0) < 155 ? 1 / Math.PI : 1;
+    hemi.color.setHex(world.hemi[0]); hemi.groundColor.setHex(world.hemi[1]); hemi.intensity = world.hemi[2] * lightScale;
+    sun.color.setHex(world.sun[0]); sun.intensity = world.sun[1] * lightScale * (world.night ? 1 : 1.05); sun.position.set(...world.sun[2]); sun.target.position.set(0, 0, 0);
+    fill.color.setHex(world.fill[0]); fill.intensity = world.fill[1] * lightScale;
     ihemi.color.copy(hemi.color); ihemi.groundColor.copy(hemi.groundColor); ihemi.intensity = hemi.intensity * 1.1; isun.color.copy(sun.color); isun.intensity = sun.intensity * 0.9;
   }
 
@@ -421,8 +415,8 @@ const View3DFleet = (() => {
       scene = new T.Scene(); inner = new T.Scene(); camera = new T.PerspectiveCamera(35, 16 / 9, 0.5, 7000);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); if (T.sRGBEncoding) renderer.outputEncoding = T.sRGBEncoding;
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.autoClear = false; cv.style.touchAction = 'none';
-      hemi = new T.HemisphereLight(0xffffff, 0x666666, 0.6); sun = new T.DirectionalLight(0xffffff, 1.2); sun.position.set(-60, 95, 70); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.08;
-      Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 420 }); fill = new T.DirectionalLight(0xBAE6FD, 0.3); fill.position.set(60, 40, -60); scene.add(hemi, sun, sun.target, fill);
+      hemi = new T.HemisphereLight(0xffffff, 0x666666, 0.6); sun = new T.DirectionalLight(0xffffff, 1.2); sun.position.set(-30, 60, 40); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.08;
+      Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 420 }); fill = new T.DirectionalLight(0xBAE6FD, 0.3); fill.position.set(12, 9, -12); scene.add(hemi, sun, sun.target, fill);
       ihemi = new T.HemisphereLight(0xffffff, 0x666666, 0.7); isun = new T.DirectionalLight(0xffffff, 1.0); isun.position.set(-60, 95, 70); inner.add(ihemi, isun);
       raycaster = new T.Raycaster(); pointer = new T.Vector2(); wire(cv, st); initialized = true;
       window.addEventListener('tod-change', () => { if (initialized && ((window.FleetScene && FleetScene.tod) || 'day') !== todKey) { buildEnv(); render(); } });

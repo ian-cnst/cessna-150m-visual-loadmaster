@@ -31,32 +31,125 @@ const Env3D = (() => {
     [[70, 58, 40], [110, 44, 46], [150, 52, 42], [190, 60, 32], [40, 66, 26], [130, 66, 40]].forEach(b => { const rg = g.createRadialGradient(b[0], b[1], 2, b[0], b[1], b[2]); rg.addColorStop(0, col); rg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = rg; g.beginPath(); g.arc(b[0], b[1], b[2], 0, 6.3); g.fill(); });
     const t = new T.CanvasTexture(c); if (T.sRGBEncoding) t.encoding = T.sRGBEncoding; return t;
   }
-
   function build(T, o) {
     const tk = o.tod in HUES ? o.tod : 'day', H = HUES[tk], TD = (window.FleetScene && FleetScene.TOD[tk]) || null, k = o.k || 1, night = H.lit;
     const rnd = mulberry(7), grp = new T.Group();
     const col = (a, d) => (TD && TD[a]) || d;
     const M = (c, x) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.95, metalness: 0 }, x || {}));
     const B = c => new T.MeshBasicMaterial({ color: c });
-    const RW = (o.rw || 15 * k) + 1 * k;                  // runway half width in world units (the aircraft sits in the middle)
+    const runwayHalf = o.rw || 30 * k, RW = runwayHalf + k;
 
-    // ground: grass everywhere, concrete apron on the terminal side
-    const turf = new T.Mesh(new T.PlaneGeometry(3000 * k, 3000 * k), M(col('grass', '#6E9A5B'))); turf.rotation.x = -Math.PI / 2; turf.position.y = -0.03 * k; turf.receiveShadow = true; grp.add(turf);
-    const strip = new T.Mesh(new T.PlaneGeometry(3000 * k, 60 * k), M(col('grass2', '#7AA865'))); strip.rotation.x = -Math.PI / 2; strip.position.set(0, -0.02 * k, 0); strip.receiveShadow = true; grp.add(strip);
-    const apron = new T.Mesh(new T.PlaneGeometry(520 * k, 200 * k), M(col('apron', '#9AA3B0'), { roughness: 0.9 })); apron.rotation.x = -Math.PI / 2; apron.position.set(30 * k, -0.01 * k, -(RW + 190 * k)); apron.receiveShadow = true; grp.add(apron);
-    const taxi = new T.Mesh(new T.PlaneGeometry(520 * k, 1.1 * k), B(0xF2C230)); taxi.rotation.x = -Math.PI / 2; taxi.position.set(30 * k, 0.004 * k, -(RW + 40 * k)); grp.add(taxi);
+    const flat = (w, d, x, z, mat, y) => {
+      const m = new T.Mesh(new T.PlaneGeometry(w, d), mat);
+      m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; grp.add(m); return m;
+    };
+    const apronMat = M(new T.Color(col('apron', '#858F9A')).multiplyScalar(0.78), { roughness: 0.95 });
+    const runwayTones = TD && TD.asph;
+    const runwayMat = M(runwayTones ? runwayTones[0] : '#46536A', { roughness: 0.95 });
+    const shoulderMat = M(runwayTones ? runwayTones[1] : '#2F3A4D', { roughness: 0.95 });
+    const taxiMat = runwayMat;
+    const yellow = B(0xE9BB32), white = B(0xE8EDF4);
 
-    // terminal along the apron, jet bridges, tower
-    const tz = -(RW + 330 * k), tw = 240 * k, th = 15 * k, td = 44 * k;
-    const termMat = [M(col('term2', '#B7C0CC')), M(col('term2', '#B7C0CC')), M(col('roof', '#8C97A8')), M(col('term', '#D3D9E1')), M(col('term', '#D3D9E1')), M(col('term', '#D3D9E1'))];
-    const term = new T.Mesh(new T.BoxGeometry(tw, th, td), termMat); term.position.set(30 * k, th / 2, tz); term.castShadow = true; term.receiveShadow = true; grp.add(term);
-    const glassTex = facade(T, night ? '#16213C' : '#46618A', night ? '#F7D774' : '#9CC6EE', night, 11, 40, 4); glassTex.wrapS = glassTex.wrapT = T.RepeatWrapping;
-    const glass = new T.Mesh(new T.PlaneGeometry(tw * 0.98, th * 0.62), new T.MeshBasicMaterial({ map: glassTex })); glass.position.set(30 * k, th * 0.5, tz + td / 2 + 0.05 * k); grp.add(glass);
-    const rim = new T.Mesh(new T.BoxGeometry(tw * 1.02, 1.4 * k, td * 1.04), M(col('roof', '#8C97A8'))); rim.position.set(30 * k, th + 0.2 * k, tz); grp.add(rim);
-    for (let i = 0; i < 7; i++) {                                                   // jet bridges
-      const x = (-100 + i * 43) * k, br = new T.Mesh(new T.BoxGeometry(3 * k, 3 * k, 52 * k), M(0xC9CED6, { roughness: 0.6 })); br.position.set(x, 5.2 * k, tz + td / 2 + 26 * k); br.castShadow = true; grp.add(br);
-      const hd = new T.Mesh(new T.BoxGeometry(6 * k, 4.2 * k, 5 * k), M(0xB4BBC6)); hd.position.set(x, 5.2 * k, tz + td / 2 + 52 * k); grp.add(hd);
+    const turf = new T.Mesh(new T.PlaneGeometry(3000 * k, 3000 * k), M(col('grass', '#6E9A5B'), { roughness: 1 }));
+    turf.rotation.x = -Math.PI / 2; turf.position.y = -0.2 * k; turf.receiveShadow = true; grp.add(turf);
+
+    const runwayLen = 1500 * k;
+    flat(runwayLen, runwayHalf * 2, 0, 0, runwayMat, 0);
+    [-1, 1].forEach(side => flat(runwayLen, 4 * k, 0, side * (runwayHalf + 2 * k), shoulderMat, -0.06 * k));
+    [-1, 1].forEach(side => flat(runwayLen, 0.24 * k, 0, side * (runwayHalf - 0.55 * k), white, 0.004 * k));
+    for (let x = -runwayLen / 2 + 20 * k; x < runwayLen / 2; x += 11 * k) flat(5.7 * k, 0.3 * k, x, 0, white, 0.004 * k);
+    [-1, 1].forEach(side => {
+      const x = side * (runwayLen / 2 - 12 * k);
+      for (let z = -runwayHalf + 2 * k; z <= runwayHalf - 1.9 * k; z += 1.5 * k) flat(4.8 * k, 0.6 * k, x, z, white, 0.004 * k);
+    });
+
+    const lightGeo = new T.SphereGeometry(0.12 * k, 8, 6), lightMat = B(night ? 0xFFE27A : 0xD8E1EA);
+    const lightCount = Math.floor(1500 / 18) + 1, lights = new T.InstancedMesh(lightGeo, lightMat, lightCount * 2), lightPose = new T.Object3D();
+    for (let i = 0; i < lightCount; i++) {
+      const x = (-750 + i * 18) * k;
+      [-1, 1].forEach((side, j) => {
+        lightPose.position.set(x, 0.14 * k, side * (runwayHalf + 0.65 * k));
+        lightPose.updateMatrix(); lights.setMatrixAt(i * 2 + j, lightPose.matrix);
+      });
     }
+    lights.instanceMatrix.needsUpdate = true; grp.add(lights);
+
+    const taxiZ = -(runwayHalf + 18 * k);
+    flat(720 * k, 12 * k, 0, taxiZ, taxiMat, -0.1 * k);
+    flat(700 * k, 0.24 * k, 0, taxiZ, yellow, 0.004 * k);
+    [-5.7, 5.7].forEach(offset => flat(700 * k, 0.12 * k, 0, taxiZ + offset * k, white, 0.004 * k));
+    [-175, 175].forEach(x => {
+      const connectorZ = -(runwayHalf + 6 * k);
+      flat(24 * k, 12 * k, x * k, connectorZ, taxiMat, -0.1 * k);
+      flat(0.24 * k, 11 * k, x * k, connectorZ, yellow, 0.004 * k);
+    });
+
+    const apronZ = -(RW + 83 * k);
+    flat(520 * k, 110 * k, 30 * k, apronZ, apronMat, -0.12 * k);
+    for (let i = 0; i < 7; i++) {
+      const x = (30 - 105 + i * 35) * k;
+      flat(0.28 * k, 66 * k, x, -(RW + 78 * k), yellow, 0.006 * k);
+      flat(8 * k, 0.22 * k, x, -(RW + 43 * k), white, 0.006 * k);
+    }
+
+    // The glazed gate hall, roof plant, and bridges form one shared airport terminal.
+    const tz = -(RW + 145 * k), tw = 240 * k, th = 15 * k, td = 44 * k;
+    const terminalX = 30 * k, frontZ = tz + td / 2;
+    const wallMat = M(new T.Color(col('term', '#C4CCD5')).multiplyScalar(0.86), { roughness: 0.82 });
+    const roofMat = M(new T.Color(col('roof', '#7E8998')).multiplyScalar(0.82), { roughness: 0.78, metalness: 0.12 });
+    const mullionMat = M(0x738292, { roughness: 0.55, metalness: 0.35 });
+    const body = new T.Mesh(new T.BoxGeometry(tw, th, td), wallMat); body.position.set(terminalX, th / 2, tz); body.castShadow = true; body.receiveShadow = true; grp.add(body);
+
+    const glassMats = (night ? [0xD1A552, 0x17243A, 0x25384D] : [0x27465D, 0x35556B, 0x20394F]).map(c => M(c, {
+      roughness: 0.24, metalness: 0.28,
+      emissive: night && c === 0xD1A552 ? 0x725320 : 0x000000,
+      emissiveIntensity: night && c === 0xD1A552 ? 0.45 : 0
+    }));
+    const bays = 32, paneW = 5.8 * k, gap = 0.75 * k, windowH = 4.4 * k, rowGap = 0.6 * k, baseY = 2 * k;
+    const frontage = bays * paneW + (bays - 1) * gap, left = terminalX - frontage / 2;
+    for (let i = 0; i < bays; i++) for (let row = 0; row < 2; row++) {
+      const pane = new T.Mesh(new T.BoxGeometry(paneW, windowH, 0.24 * k), glassMats[(i + row * 2) % glassMats.length]);
+      pane.position.set(left + i * (paneW + gap) + paneW / 2, baseY + row * (windowH + rowGap) + windowH / 2, frontZ + 0.16 * k);
+      grp.add(pane);
+    }
+    const frameH = windowH * 2 + rowGap;
+    for (let i = 0; i <= bays; i++) {
+      const beam = new T.Mesh(new T.BoxGeometry(0.22 * k, frameH + 0.3 * k, 0.36 * k), mullionMat);
+      beam.position.set(left - gap / 2 + i * (paneW + gap), baseY + frameH / 2, frontZ + 0.2 * k); grp.add(beam);
+    }
+    const transom = new T.Mesh(new T.BoxGeometry(frontage + 0.3 * k, 0.22 * k, 0.36 * k), mullionMat);
+    transom.position.set(terminalX, baseY + windowH + rowGap / 2, frontZ + 0.2 * k); grp.add(transom);
+
+    const roof = new T.Mesh(new T.BoxGeometry(tw * 1.04, 0.8 * k, td * 1.08), roofMat);
+    roof.position.set(terminalX, th + 0.4 * k, tz); roof.castShadow = true; grp.add(roof);
+    const canopy = new T.Mesh(new T.BoxGeometry(tw * 1.02, 0.55 * k, 4.8 * k), roofMat);
+    canopy.position.set(terminalX, 1.6 * k, frontZ + 2.7 * k); grp.add(canopy);
+    for (let i = 0; i < 7; i++) {
+      const support = new T.Mesh(new T.CylinderGeometry(0.18 * k, 0.22 * k, 1.6 * k, 10), mullionMat);
+      support.position.set((terminalX / k - 100 + i * 33) * k, 0.8 * k, frontZ + 4.6 * k); grp.add(support);
+    }
+    for (let i = 0; i < 8; i++) {
+      const unit = new T.Mesh(new T.BoxGeometry(5 * k, 1.5 * k, 3.5 * k), M(0x687585, { roughness: 0.9 }));
+      unit.position.set((terminalX / k - 95 + i * 27) * k, th + 1.55 * k, tz - 4 * k);
+      grp.add(unit);
+    }
+
+    const bridgeMat = M(0xB5BEC9, { roughness: 0.64, metalness: 0.12 });
+    const bridgeGlass = M(night ? 0xE1BC68 : 0x587C96, { roughness: 0.3, metalness: 0.22, emissive: night ? 0x5C431C : 0x000000, emissiveIntensity: night ? 0.25 : 0 });
+    for (let i = 0; i < 7; i++) {
+      const x = (terminalX / k - 105 + i * 35) * k, bridgeZ = frontZ + 14 * k, bridgeY = 7.2 * k;
+      const bridge = new T.Mesh(new T.BoxGeometry(4.8 * k, 3.4 * k, 23 * k), bridgeMat);
+      bridge.position.set(x, bridgeY, bridgeZ); bridge.castShadow = true; grp.add(bridge);
+      [-1, 1].forEach(side => {
+        const windows = new T.Mesh(new T.BoxGeometry(0.08 * k, 1.15 * k, 17 * k), bridgeGlass);
+        windows.position.set(x + side * 2.42 * k, bridgeY + 0.15 * k, bridgeZ); grp.add(windows);
+      });
+      const head = new T.Mesh(new T.BoxGeometry(6.8 * k, 4.2 * k, 5.5 * k), bridgeMat);
+      head.position.set(x, bridgeY, frontZ + 27 * k); head.castShadow = true; grp.add(head);
+      const leg = new T.Mesh(new T.CylinderGeometry(0.16 * k, 0.2 * k, 5.5 * k, 10), mullionMat);
+      leg.position.set(x, 2.75 * k, frontZ + 20 * k); grp.add(leg);
+    }
+
     const tx = 190 * k, tower = new T.Group();                                       // control tower
     const shaft = new T.Mesh(new T.CylinderGeometry(3.2 * k, 4.6 * k, 62 * k, 20), M(0xCDD3DB, { roughness: 0.7 })); shaft.position.y = 31 * k; shaft.castShadow = true;
     const cab = new T.Mesh(new T.CylinderGeometry(8 * k, 5.4 * k, 8 * k, 20), M(night ? 0x1E2A44 : 0x5C86B8, { roughness: 0.2, metalness: 0.2, emissive: night ? 0xF7D774 : 0x000000, emissiveIntensity: night ? 0.55 : 0 })); cab.position.y = 66 * k;
@@ -99,17 +192,6 @@ const Env3D = (() => {
       hemi: H.hemi, sun: H.sun, fill: H.fill
     };
   }
-  /* edge lights, centre dashes and threshold stripes of the runway itself, for any aircraft scale */
-  function runwayMarks(T, k, night, len) {
-    const g = new T.Group(), HALF = 14 * k, white = new T.MeshBasicMaterial({ color: night ? 0xB7C0D8 : 0xF4F6FA }), soft = new T.MeshBasicMaterial({ color: night ? 0xB7C0D8 : 0xF4F6FA, transparent: true, opacity: 0.85 });
-    const flat = (w, h, x, z, m) => { const p = new T.Mesh(new T.PlaneGeometry(w, h), m || white); p.rotation.x = -Math.PI / 2; p.position.set(x, 0.004 * k, z); g.add(p); };
-    [-HALF + 0.5 * k, HALF - 0.5 * k].forEach(z => flat(len, 0.22 * k, 0, z));
-    for (let x = -len / 2 + 20 * k; x < len / 2; x += 5 * k * 2.2) flat(2.6 * k * 2.2, 0.2 * k * 1.5, x, 0, soft);
-    [-1, 1].forEach(sx => { for (let z = -HALF + 2 * k; z <= HALF - 1.9 * k; z += 1.5 * k) flat(2.4 * k * 2, 0.6 * k, sx * (len / 2 - 12 * k), z, soft); });
-    const lens = new T.MeshBasicMaterial({ color: night ? 0xFFE27A : 0xFDE047 });
-    for (let x = -len / 2 + 10 * k; x <= len / 2; x += 9 * k * 2) [-HALF - 0.6 * k, HALF + 0.6 * k].forEach(z => { const l = new T.Mesh(new T.SphereGeometry((night ? 0.2 : 0.12) * k, 8, 6), lens); l.position.set(x, 0.16 * k, z); g.add(l); });
-    return g;
-  }
   const preset = tk => HUES[tk] || HUES.day;
   /* Time of day control that sits at the end of the payload tray (beside Passengers, Cargo and Fuel). It is shown only while the 3D tab is
      open, because the 2D view has its own time-of-day control. Shared by the Cessna and the airliner views so they match. */
@@ -125,5 +207,5 @@ const Env3D = (() => {
     sync(); row.appendChild(seg); tray.appendChild(row);
     if (typeof MutationObserver !== 'undefined') new MutationObserver(() => { if (row.parentNode !== tray) tray.appendChild(row); }).observe(tray, { childList: true });   // the tray is rebuilt on unit changes
   }
-  return { build, runwayMarks, preset, todBar };
+  return { build, preset, todBar };
 })();
